@@ -23,7 +23,7 @@
   #hud.on { display: block; }
   .panel { background: var(--panel); border: 2px solid rgba(255, 190, 220, 0.35); border-radius: 14px;
     backdrop-filter: blur(4px); padding: 8px 12px; }
-  #hpBox { position: absolute; left: 16px; bottom: 16px; width: clamp(160px, calc(50vw - 340px), 360px); }
+  #hpBox { position: absolute; left: 16px; bottom: 16px; width: clamp(150px, calc(50vw - 390px), 360px); }
   #hpName { font-weight: 700; font-size: 15px; letter-spacing: .3px; }
   #hpBarOuter { height: 18px; border-radius: 9px; background: rgba(0,0,0,.35); margin-top: 6px; overflow: hidden;
     border: 1px solid rgba(255,255,255,.25); }
@@ -49,7 +49,7 @@
 
   #slots { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 6px; }
   #slots { pointer-events: auto; }
-  .slot { --c: #fff; width: 74px; padding: 6px 4px; text-align: center; font-size: 12px; line-height: 1.2; cursor: pointer;
+  .slot { --c: #fff; width: 68px; padding: 6px 4px; text-align: center; font-size: 12px; line-height: 1.2; cursor: pointer;
     border-bottom: 4px solid var(--c); }
   .slot b { display: block; font-size: 11px; opacity: .7; }
   .slot .sl { display: block; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -239,8 +239,8 @@
     body.touch .touchHelp { font-size: 12.5px; line-height: 1.45; margin-bottom: 10px; }
     .muted { margin-top: 8px; }
   }
-  @media (max-width: 1000px) {
-    .slot { width: 58px; font-size: 10px; padding: 5px 2px; }
+  @media (max-width: 1100px) {
+    .slot { width: 54px; font-size: 10px; padding: 5px 2px; }
     #slots { left: 12px; right: 12px; transform: none; bottom: 104px; gap: 5px; justify-content: flex-start; flex-wrap: wrap; }
     #hpBox { width: calc(100vw - 24px); left: 12px; bottom: 12px; }
     #hpNum { font-size: 18px; }
@@ -309,7 +309,7 @@
       <span><kbd>Mouse</kbd></span><span>Look around (or hold the right button and drag)</span>
       <span><kbd>Click</kbd></span><span>Swing your weapon</span>
       <span><kbd>Space</kbd></span><span>Jump</span>
-      <span><kbd>1</kbd>&ndash;<kbd>8</kbd></span><span>Pick a weapon (or mouse wheel, or click a slot)</span>
+      <span><kbd>1</kbd>&ndash;<kbd>9</kbd> <kbd>0</kbd></span><span>Pick a weapon (or mouse wheel, or click a slot)</span>
       <span><kbd>Esc</kbd></span><span>Pause &nbsp; <kbd>M</kbd> sound on/off</span>
     </div>
     <div class="touchHelp">

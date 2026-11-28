@@ -17,6 +17,8 @@ const WEAPONS = {
   apple:   { name: 'Sour Apple Lollipop',    dmg: 250, range: 3.6, cd: 1.00, dur: 0.50, wind: 0.40, strike: 0.6, knock: 4, multi: false },
   blueraz: { name: 'Blue Raspberry Lollipop', dmg: 250, range: 3.6, cd: 1.10, dur: 0.50, wind: 0.40, strike: 0.6, knock: 0, multi: false },
   honey:   { name: 'Golden Honey Lollipop',  dmg: 300, range: 3.8, cd: 1.20, dur: 0.55, wind: 0.42, strike: 0.6, knock: 3, multi: false },
+  bubble:  { name: 'Bubblegum Lollipop',     dmg: 200, range: 3.6, cd: 1.10, dur: 0.50, wind: 0.40, strike: 0.6, knock: 0, multi: false },
+  fizz:    { name: 'Fizzy Cola Lollipop',    dmg: 300, range: 5.0, cd: 1.30, dur: 0.55, wind: 0.42, strike: 0.6, knock: 22, multi: true },
   mega:   { name: 'Mega Lollipop',         dmg: 0,   range: 4.0, cd: 1.50, dur: 1.20, wind: 0.55, strike: 0.68, knock: 0, multi: true },
   bot:    { name: 'Lollipop',              dmg: 120, range: 3.0, cd: 1.80, dur: 0.55, wind: 0.45, strike: 0.62, knock: 6, multi: false },
 };
@@ -99,14 +101,18 @@ const FREEZE_TIME = 2.5;       // Blue Raspberry: rival frozen in ice candy
 const HONEY_TIME = 8;          // Golden Honey: sticky puddle on the ground
 const HONEY_RADIUS = 3.6;
 const HONEY_SLOW = 0.3;
+const BUBBLE_TIME = 3;         // Bubblegum: rival floats up in a bubble, then POP
+const BUBBLE_HEIGHT = 4;
 
 // Every kind of lollipop in this version. Collect them all to get the Mega Lollipop.
-// The four flavour lollipops are weapons with special powers (placeholders for Robert to change).
+// The flavour lollipops are weapons with special powers (placeholders for Robert to change).
 const FLAVOURS = [
   { id: 'rainbow', name: 'Rainbow Swirl Lollipop',  colors: ['#ff5f5f', '#ffd23f', '#5fe08a', '#5fb8ff', '#b77cff'], dot: '#ffd23f', angle: 0.45, power: 'Hit a rival to make them DIZZY.' },
   { id: 'apple',   name: 'Sour Apple Lollipop',     colors: ['#8ff04f', '#efffd8', '#43b52a', '#efffd8'], dot: '#8ff04f', angle: 1.75, power: 'So sour that rivals SHRINK!' },
   { id: 'blueraz', name: 'Blue Raspberry Lollipop', colors: ['#3fa8ff', '#e2f3ff', '#1f5fff', '#e2f3ff'], dot: '#3fa8ff', angle: 3.6, power: 'Hit a rival to FREEZE them in ice candy.' },
   { id: 'honey',   name: 'Golden Honey Lollipop',   colors: ['#ffb21f', '#fff1c2', '#e08a00', '#fff1c2'], dot: '#ffb21f', angle: 5.1, power: 'Leaves a sticky HONEY puddle that slows rivals down.' },
+  { id: 'bubble',  name: 'Bubblegum Lollipop',      colors: ['#f06bff', '#ffe0fb', '#c43fe0', '#ffe0fb'], dot: '#f06bff', angle: 2.75, power: 'Traps a rival in a BUBBLE that floats them away. POP!' },
+  { id: 'fizz',    name: 'Fizzy Cola Lollipop',     colors: ['#7a3b1c', '#fff2e0', '#c8743a', '#fff2e0'], dot: '#c8743a', angle: 6.0, power: 'A FIZZY blast that throws every rival in front of you backwards!' },
 ];
 const LOLLY_KINDS = [
   { id: 'hammer', name: 'Giant Hammer Lollipop', dot: '#ff4f9a' },
@@ -758,6 +764,8 @@ const sfx = {
   treeThud: () => { tone(400, 120, 0.25, 'triangle', 0.06); tone(110, 40, 0.45, 'sine', 0.35, 0.05); },
   dizzy: () => [880, 1175, 1480, 1175, 880].forEach((f, i) => tone(f, f * 1.02, 0.09, 'triangle', 0.07, i * 0.07)),
   sour: () => { tone(700, 1400, 0.12, 'square', 0.05); tone(300, 180, 0.3, 'triangle', 0.12, 0.1); },
+  bubble: () => { tone(300, 900, 0.3, 'sine', 0.12); tone(600, 1200, 0.2, 'sine', 0.06, 0.12); },
+  fizz: () => { for (let i = 0; i < 8; i++) tone(rnd(1500, 3500), rnd(800, 2000), 0.05, 'square', 0.025, i * 0.03); tone(200, 80, 0.35, 'sawtooth', 0.08); },
   freeze: () => { tone(2400, 1200, 0.25, 'sine', 0.08); tone(1800, 2600, 0.2, 'triangle', 0.05, 0.08); },
   candy: () => { tone(1046, 1046, 0.07, 'triangle', 0.08); tone(1568, 1568, 0.1, 'triangle', 0.08, 0.06); },
   splash: () => { tone(300, 80, 0.4, 'sawtooth', 0.05); tone(200, 60, 0.4, 'sine', 0.2); },
@@ -892,9 +900,17 @@ function doHit(e) {
     const dmg = e.isPlayer ? Math.round(w.dmg * rnd(0.9, 1.1) * (e.sour > 0 ? 0.5 : 1) / 10) * 10 : Math.round(e.botDmg * (e.sour > 0 ? 0.5 : 1));
     const dir = new V3(o.pos.x - e.pos.x, 0, o.pos.z - e.pos.z).normalize();
     o.vel.addScaledVector(dir, w.knock); o.vel.y += w.knock * 0.35; o.onGround = false;
-    damage(o, dmg, e);
     const fl = swingFlavour(e);
+    if (o.bubble && fl !== 'bubble') popBubble(o);
+    damage(o, dmg, e);
     if (fl && o.alive) applyFlavour(fl, o, e);
+  }
+  if (swingFlavour(e) === 'fizz') {
+    const near = e.isPlayer || (player && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) < 25);
+    const fizzAt = e.pos.clone().addScaledVector(fwd, 2.2); fizzAt.y += 1.2;
+    puffCloud(fizzAt, '#fff2e0', 7, 0.7); sprinkleBurst(fizzAt, 30, 9); shockwave(impact, 0.8);
+    if (near) { sfx.fizz(); floatText('FIZZ!', fizzAt.clone().add(new V3(0, 1, 0)), 'gold'); }
+    if (e.isPlayer) shake = Math.max(shake, 0.3);
   }
   if (swingFlavour(e) === 'honey') { spawnHoney(impact, e); if (e.isPlayer || (player && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) < 25)) sfx.squelch(); }
   if (e.isPlayer && e.weapon === 'hammer') {
@@ -906,21 +922,33 @@ function doHit(e) {
 }
 
 // ---------- Flavour lollipop powers
-const FLAVOUR_IDS = ['rainbow', 'apple', 'blueraz', 'honey'];
+const FLAVOUR_IDS = ['rainbow', 'apple', 'blueraz', 'honey', 'bubble', 'fizz'];
 const starGeo = new T.OctahedronGeometry(0.11, 0);
 const starMat = new T.MeshStandardMaterial({ color: '#ffe35a', emissive: '#ffd21f', emissiveIntensity: 0.8, roughness: 0.3 });
+const bubbleGeo = new T.SphereGeometry(1.35, 28, 20);
+const bubbleMat = new T.MeshPhysicalMaterial({ color: '#ff9cf0', roughness: 0.05, clearcoat: 1, transparent: true, opacity: 0.38, emissive: '#f06bff', emissiveIntensity: 0.15, depthWrite: false });
+function popBubble(o) {
+  if (!o.bubble) return;
+  o.rig.root.remove(o.bubble.mesh); o.bubble = null; o.onGround = false;
+  const at = o.pos.clone(); at.y += 1.1;
+  puffCloud(at, '#ffc4f4', 7, 0.8); sprinkleBurst(at, 16, 5);
+  if (o.isPlayer || (player && Math.hypot(o.pos.x - player.pos.x, o.pos.z - player.pos.z) < 25)) { sfx.pop(); floatText('POP!', at.clone().add(new V3(0, 1, 0)), 'pink'); }
+}
 const iceGeo = new T.IcosahedronGeometry(1, 1);
 const iceMat = new T.MeshPhysicalMaterial({ color: '#a8e2ff', roughness: 0.05, clearcoat: 1, transparent: true, opacity: 0.55, emissive: '#4fb8ff', emissiveIntensity: 0.18, flatShading: true, depthWrite: false });
 const FLAVOUR_HIT_MSG = {
   rainbow: ['You are DIZZY!', "It's hard to walk straight, and you can't swing for a few seconds."],
   apple: ['SOUR!', 'You shrank! You are slower and your hits are weaker for a few seconds.'],
   blueraz: ['You are FROZEN!', null],
+  bubble: ['You are in a BUBBLE!', null],
+  fizz: ['FIZZ!', 'Whoosh! A fizzy cola blast threw you backwards.'],
 };
 function applyFlavour(kind, o, by) {
   const head = o.pos.clone(); head.y += o.rig.headTop * o.rig.sc + 0.7;
   if (o.isPlayer && FLAVOUR_HIT_MSG[kind]) {
     const [t, sub] = FLAVOUR_HIT_MSG[kind];
-    showMsg(t, sub || (touch.on ? 'Tap SWING fast to break the ice!' : 'Click or press E fast to break the ice!'), 2.5);
+    const what = kind === 'bubble' ? 'pop the bubble' : 'break the ice';
+    showMsg(t, sub || (touch.on ? `Tap SWING fast to ${what}!` : `Click or press E fast to ${what}!`), 2.5);
     if (by) feed(`${by.name} hit you with a ${FLAVOURS.find(f => f.id === kind).name}!`);
   }
   if (kind === 'rainbow') {
@@ -933,6 +961,11 @@ function applyFlavour(kind, o, by) {
   } else if (kind === 'apple') {
     o.sour = SOUR_TIME; floatText('SOUR!', head, 'pink'); sfx.sour();
     puffCloud(head, '#c4ff8a', 5, 0.5);
+  } else if (kind === 'bubble') {
+    if (o.bubble || o.dropping) return;
+    const m = new T.Mesh(bubbleGeo, bubbleMat); m.position.y = 1.1; o.rig.root.add(m);
+    o.bubble = { t: BUBBLE_TIME, mesh: m, baseY: o.pos.y };
+    floatText('BUBBLED!', head, 'pink'); sfx.bubble();
   } else if (kind === 'blueraz') {
     if (!o.ice) { const ice = new T.Mesh(iceGeo, iceMat); ice.scale.set(0.9, 1.4, 0.9); ice.position.y = 1.15; o.rig.root.add(ice); o.ice = ice; }
     o.frozen = FREEZE_TIME; o.vel.x = 0; o.vel.z = 0;
@@ -956,7 +989,7 @@ function spawnHoney(at, owner) {
   floatText('HONEY!', at.clone().add(new V3(0, 1.2, 0)), 'gold');
 }
 function hasPower(o, kind) {
-  return kind === 'rainbow' ? o.dizzy > 0 : kind === 'apple' ? o.sour > 0 : kind === 'blueraz' ? o.frozen > 0 : kind === 'honey' ? inHoney(o) : false;
+  return kind === 'rainbow' ? o.dizzy > 0 : kind === 'apple' ? o.sour > 0 : kind === 'blueraz' ? o.frozen > 0 : kind === 'honey' ? inHoney(o) : kind === 'bubble' ? !!o.bubble : false;
 }
 function inHoney(e) {
   for (const h of honeys) if (h.owner !== e && Math.hypot(e.pos.x - h.x, e.pos.z - h.z) < HONEY_RADIUS && e.onGround) return true;
@@ -983,6 +1016,7 @@ function updateStatus(e, dt) {
     if (e.frozen <= 0 && e.ice) { e.rig.root.remove(e.ice); e.ice = null; sprinkleBurst(e.pos.clone().add(new V3(0, 1.2, 0)), 16, 4); }
   }
   if (e.sour > 0) e.sour -= dt;
+  if (e.bubble) { e.bubble.t -= dt; e.bubble.mesh.scale.setScalar(1 + Math.sin(clock.elapsedTime * 6) * 0.04); if (e.bubble.t <= 0) popBubble(e); }
   const want = e.rig.sc * (e.sour > 0 ? SOUR_SCALE : 1);
   const cur = e.rig.root.scale.x;
   if (Math.abs(cur - want) > 0.001) e.rig.root.scale.setScalar(lerp(cur, want, Math.min(1, dt * 8)));
@@ -1013,9 +1047,15 @@ function stickyHit(e, hits) {
   } else feed(`${e.name} stuck a lollipop in ${target.name}'s hair`);
 }
 // Pressing fast helps you pull a sticky lollipop out of your hair sooner. It still takes your hair, though!
-function needsWiggle() { return player && player.alive && (player.stuck || player.frozen > 0); }
+function needsWiggle() { return player && player.alive && (player.stuck || player.frozen > 0 || !!player.bubble); }
 function wiggleFree() {
   if (!needsWiggle() || state !== 'play') return;
+  if (player.bubble) {
+    player.bubble.t -= BREAK_FREE;
+    floatText('Wobble!', player.pos.clone().add(new V3(rnd(-0.4, 0.4), 2.6, 0)), 'me');
+    tone(600 + rnd(0, 300), 400, 0.07, 'sine', 0.06);
+    return;
+  }
   if (player.frozen > 0) {
     player.frozen -= BREAK_FREE; player.squash = 0.4;
     floatText('Crack!', player.pos.clone().add(new V3(rnd(-0.4, 0.4), 2.6, 0)), 'me');
@@ -1271,6 +1311,12 @@ function popEntity(o, from) {
 
 // ---------------------------------------------------------------- physics
 function physics(e, desired, dt) {
+  if (e.bubble) {   // floating in a bubblegum bubble: drift up and bob, no walking
+    e.vel.set(0, 0, 0); e.onGround = false;
+    const targetY = e.bubble.baseY + BUBBLE_HEIGHT + Math.sin(clock.elapsedTime * 2 + e.maxHp) * 0.3;
+    e.pos.y = lerp(e.pos.y, targetY, Math.min(1, dt * 2));
+    return;
+  }
   const accel = e.onGround ? 12 : (e.dropping ? 2.5 : 3);
   const k = Math.min(1, dt * accel);
   e.vel.x += (desired.x - e.vel.x) * k;
@@ -1409,14 +1455,14 @@ function updatePedestal(dt) {
     updateWeaponUi();
   }
 }
-const WEAPON_ORDER = ['crook', 'hammer', 'sticky', 'rainbow', 'apple', 'blueraz', 'honey', 'mega'];
-const SHORT_NAME = { crook: 'Crook', hammer: 'Hammer', sticky: 'Sticky', rainbow: 'Rainbow', apple: 'Sour', blueraz: 'Ice', honey: 'Honey', mega: 'MEGA' };
-const SLOT_COLOR = { crook: '#ffffff', hammer: '#ff4f9a', sticky: '#ff7ec0', rainbow: '#ffd23f', apple: '#8ff04f', blueraz: '#3fa8ff', honey: '#ffb21f', mega: '#fff3a8' };
+const WEAPON_ORDER = ['crook', 'hammer', 'sticky', 'rainbow', 'apple', 'blueraz', 'honey', 'bubble', 'fizz', 'mega'];
+const SHORT_NAME = { crook: 'Crook', hammer: 'Hammer', sticky: 'Sticky', rainbow: 'Rainbow', apple: 'Sour', blueraz: 'Ice', honey: 'Honey', bubble: 'Bubble', fizz: 'Fizz', mega: 'MEGA' };
+const SLOT_COLOR = { crook: '#ffffff', hammer: '#ff4f9a', sticky: '#ff7ec0', rainbow: '#ffd23f', apple: '#8ff04f', blueraz: '#3fa8ff', honey: '#ffb21f', bubble: '#f06bff', fizz: '#c8743a', mega: '#fff3a8' };
 const STARTER_SHORT = { crook: 'Crook', cane: 'Cane', lollipop: 'Lollipop' };
 function slotLabel(w) { return w === 'crook' ? STARTER_SHORT[playingChar.weapon] : SHORT_NAME[w]; }
 function buildSlots() {
   $('slots').innerHTML = WEAPON_ORDER.map((w, i) => `<div class="slot panel locked${w === 'mega' ? ' mega' : ''}" id="slot_${w}" data-w="${w}" style="--c:${SLOT_COLOR[w]}">` +
-    `<b>${i + 1}</b><span class="sl"></span></div>`).join('');
+    `<b>${(i + 1) % 10}</b><span class="sl"></span></div>`).join('');
   $('slots').addEventListener('click', e => { const t = e.target.closest('.slot'); if (t && state === 'play') setWeapon(t.dataset.w); });
 }
 function hasWeapon(w) { return w === 'crook' || (w === 'hammer' && player.hasHammer) || (w === 'sticky' && player.sticky > 0) || (w === 'mega' && player.hasMega) || (FLAVOUR_IDS.includes(w) && player.lollies.has(w)); }
@@ -1491,8 +1537,8 @@ let mouseDown = false, rightDown = false, locked = false, hadLock = false;
 window.addEventListener('keydown', e => {
   keys[e.code] = true;
   if (state === 'play') {
-    const num = /^Digit([1-8])$/.exec(e.code);
-    if (num) setWeapon(WEAPON_ORDER[+num[1] - 1]);
+    const num = /^Digit([0-9])$/.exec(e.code);
+    if (num) setWeapon(WEAPON_ORDER[num[1] === '0' ? 9 : +num[1] - 1]);
     if (e.code === 'KeyQ') cycleWeapon();
     if (e.code === 'KeyP') pause();
     if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
@@ -1864,7 +1910,7 @@ function updatePlayer(dt) {
   if (inHoney(p)) move.multiplyScalar(HONEY_SLOW);
   const frozen = p.frozen > 0;
   if (frozen) move.set(0, 0, 0);
-  if ((mouseDown || touch.attack) && !p.stuck && !frozen && !(p.dizzy > 0) && !p.dropping && p.swingT < 0 && p.cd <= 0) { p.aimYaw = aimHelp(p); p.yaw = p.aimYaw; startSwing(p); }
+  if ((mouseDown || touch.attack) && !p.stuck && !frozen && !p.bubble && !(p.dizzy > 0) && !p.dropping && p.swingT < 0 && p.cd <= 0) { p.aimYaw = aimHelp(p); p.yaw = p.aimYaw; startSwing(p); }
   if (p.swingT >= 0) p.yaw = angLerp(p.yaw, p.aimYaw, Math.min(1, dt * 15));
   else if (moving && !frozen) p.yaw = angLerp(p.yaw, Math.atan2(move.x, move.z), Math.min(1, dt * 12));
   if ((keys.Space || touch.jump) && p.onGround && !p.dropping && !frozen && !inHoney(p)) { p.vel.y = 11; p.onGround = false; touch.jump = false; }
@@ -1934,7 +1980,7 @@ function updateBot(b, dt) {
   const moving = move.lengthSq() > 0.01;
   if (b.target && !b.dropping && d < 6) b.yaw = angLerp(b.yaw, Math.atan2(dir.x, dir.z), Math.min(1, dt * 8));
   else if (moving) b.yaw = angLerp(b.yaw, Math.atan2(move.x, move.z), Math.min(1, dt * 8));
-  if (b.target && !b.dropping && !b.stuck && !(b.frozen > 0) && !(b.dizzy > 0) && d < WEAPONS.bot.range + b.target.radius - 0.2 && b.cd <= 0) {
+  if (b.target && !b.dropping && !b.stuck && !(b.frozen > 0) && !(b.dizzy > 0) && !b.bubble && d < WEAPONS.bot.range + b.target.radius - 0.2 && b.cd <= 0) {
     const facing = forwardOf(b.yaw).dot(dir.clone().normalize());
     if (facing > 0.6) {
       if (b.sticky > 0 && !b.target.stuck && Math.random() < RIVAL_STICKY_CHANCE) { b.usingSticky = true; b.weaponMesh.visible = false; b.stickyMesh.visible = true; }

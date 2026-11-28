@@ -28,7 +28,7 @@ It works on a computer (keyboard and mouse) and on phones and tablets (touch con
 | Mouse | Look around (if the mouse doesn't turn the camera, hold the right mouse button and drag) |
 | Left click | Swing your weapon |
 | Space | Jump |
-| 1 to 8, Q, mouse wheel or click a slot | Pick a weapon: 1 starter weapon, 2 Giant Hammer, 3 Pink Sticky, 4 Rainbow Swirl, 5 Sour Apple, 6 Blue Raspberry, 7 Golden Honey, 8 Mega |
+| 1 to 9 and 0, Q, mouse wheel or click a slot | Pick a weapon: 1 starter weapon, 2 Giant Hammer, 3 Pink Sticky, 4 Rainbow Swirl, 5 Sour Apple, 6 Blue Raspberry, 7 Golden Honey, 8 Bubblegum, 9 Fizzy Cola, 0 Mega |
 | Esc or P | Pause |
 | M | Sound on/off |
 
@@ -40,22 +40,26 @@ It works on a computer (keyboard and mouse) and on phones and tablets (touch con
 - **The Giant Hammer Lollipop**, waiting on a glowing cake stand near where you land. It hits hard, hits everyone in front of you, and makes the ground shake.
 - **The Pink Sticky Lollipop**, on a pink cake stand on top of the hill (a pink dot on the minimap). You get 3 at a time, and the stand refills after 25 seconds. Lick one (slurp!) and stick it in a rival's hair. While it's stuck they slow down and can't attack because they're busy trying to pull it off. After a couple of seconds they yank it off and their hair flies away in a puff (600 damage), and they stay bald for the rest of the match. No blood, just weird. Sticking one on someone who's already bald just goes *boing* (350 damage).
   - **Rivals can do it to you too!** Each rival starts with one sticky lollipop. Listen for a *slurp* and watch for "Slurp!" above a rival: that's your warning to get away. If one gets stuck in Pip's hair, she slows down and can't swing. Click or press **E** fast (on a phone, tap **SWING** fast) to pull it off sooner. When it comes off, Pip's hair comes with it (600 damage), and she stays bald for the rest of the match. Rivals use them on each other too.
-- **The Mega Lollipop and the earthquake.** There are 6 kinds of lollipop to collect: the Giant Hammer Lollipop, the Pink Sticky Lollipop and four flavour lollipops hidden around the island (Rainbow Swirl, Sour Apple, Blue Raspberry and Golden Honey, shown as coloured dots on the minimap). The row of dots at the top of the screen shows which ones you have. Collect all 6 and you get the **Mega Lollipop**. Swing it to slam the ground and start an **earthquake**:
+- **The Mega Lollipop and the earthquake.** There are 8 kinds of lollipop to collect: the Giant Hammer Lollipop, the Pink Sticky Lollipop and six flavour lollipops hidden around the island (Rainbow Swirl, Sour Apple, Blue Raspberry, Golden Honey, Bubblegum and Fizzy Cola, shown as coloured dots on the minimap). The row of dots at the top of the screen shows which ones you have. Collect all 8 and you get the **Mega Lollipop**. Swing it to slam the ground and start an **earthquake**:
   - the ground shakes, and rivals close by are knocked off their feet (400 damage)
   - every cotton candy tree nearby wobbles and then falls over, the closest ones first
   - a pink zone on the ground shows where each tree will land, so run out of it! Anyone under a tree when it lands gets **squished** flat for a moment (800 damage). That includes you!
   - rivals try to dodge the falling trees too
   - you get one earthquake per match. The fallen trees stay down until the next match.
-- **Four flavour lollipop weapons.** Each flavour lollipop you find is also a weapon with its own power (these are ideas for Robert to change):
+- **Six flavour lollipop weapons.** Each flavour lollipop you find is also a weapon with its own power (these are ideas for Robert to change):
   - **Rainbow Swirl:** makes a rival **dizzy** for 3 seconds. Stars spin round their head, they wander about and can't attack.
   - **Sour Apple:** so sour the rival puckers up and **shrinks** for 6 seconds: tiny, slower, and their hits do half damage.
   - **Blue Raspberry:** **freezes** a rival in a block of blue ice candy for 2.5 seconds.
   - **Golden Honey:** leaves a sticky **honey puddle** for 8 seconds. Rivals walking through it slow right down (you don't get stuck in your own honey).
+  - **Bubblegum:** traps a rival in a giant pink **bubble** that floats them up into the air. After 3 seconds it goes **POP** and they drop back down. Hitting someone in a bubble pops it early.
+  - **Fizzy Cola:** a fizzy **blast** that throws every rival in front of you backwards (it can knock them off a cliff into the milk).
   - **Rivals use them too!** Each rival carries one random flavour lollipop with 2 uses, and sometimes swings it instead of a normal hit. Watch which lollipop a rival is holding:
     - Rainbow Swirl makes Pip **dizzy**: she can't walk straight or swing for 3 seconds.
     - Sour Apple makes Pip **shrink**: she's slower and her hits do half damage for 6 seconds.
     - Blue Raspberry **freezes** Pip. Click or press **E** fast (on a phone, tap **SWING** fast) to crack the ice and break out sooner.
     - Golden Honey leaves a puddle that slows Pip down (and stops her jumping) while she's in it.
+    - Bubblegum floats Pip up in a bubble. Click or press **E** fast (tap **SWING** on a phone) to pop it sooner.
+    - Fizzy Cola blasts Pip backwards.
   The numbers for each power are near the top of `game.js` (`DIZZY_TIME`, `SOUR_TIME`, `FREEZE_TIME`, `HONEY_TIME` and so on).
 - **100 characters.** Every character from the design document's health list is in the game, with their own health number. Click **Characters** on the start screen to see them all. Pick one to see them in 3D. Characters look different from each other (shepherdess girls and gummy bears in lots of candy colours), and ones with more health are a bit bigger. Each one starts with a candy cane crook, a candy cane or a lollipop.
   - You start with **Pip the Candy Shepherdess**. Every other character is locked.
