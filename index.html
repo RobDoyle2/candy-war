@@ -79,10 +79,10 @@
   .dmg.gold { color: #ffe27a; font-size: 18px; text-shadow: 0 2px 0 #8a5a10; }
 
   /* ---------- Overlays ---------- */
-  .overlay { z-index: 10; position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+  .overlay { z-index: 10; position: fixed; inset: 0; display: none; align-items: safe center; justify-content: center; overflow-y: auto;
     padding: 16px; background: radial-gradient(ellipse at center, rgba(60,20,70,.35), rgba(30,10,40,.75)); }
   .overlay.on { display: flex; }
-  .card { background: rgba(48, 22, 56, .88); border: 2px solid rgba(255,170,210,.45); border-radius: 22px;
+  .card { margin: auto 0; background: rgba(48, 22, 56, .88); border: 2px solid rgba(255,170,210,.45); border-radius: 22px;
     padding: 26px 30px; max-width: 640px; width: 100%; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
   h1 { margin: 0; font-size: clamp(44px, 9vw, 76px); letter-spacing: 3px; line-height: 1;
     background: linear-gradient(180deg, #fff 0%, #ffc1dc 40%, #ff6fae 75%, #c43c7f 100%);
