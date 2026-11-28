@@ -86,6 +86,11 @@ const RIVAL_STICKY = 1;        // sticky lollipops each rival starts with
 const RIVAL_STICKY_CHANCE = 0.3; // chance a rival uses one instead of a normal swing
 const RIVAL_FLAVOUR_USES = 2;   // each rival carries one random flavour lollipop with this many uses
 const RIVAL_FLAVOUR_CHANCE = 0.25; // chance a rival uses it instead of a normal swing
+// Rivals carry the newer lollipops (Bubblegum, Fizzy Cola) more often, with more uses, and use them more.
+const RIVAL_FLAVOUR_WEIGHT = { rainbow: 1, apple: 1, blueraz: 1, honey: 1, bubble: 3, fizz: 3 };
+const RIVAL_NEW_FLAVOURS = ['bubble', 'fizz'];
+const RIVAL_NEW_USES = 4;
+const RIVAL_NEW_CHANCE = 0.4;
 const BREAK_FREE = 0.3;        // seconds of freeze knocked off each time you press to break the ice
 const WIGGLE_FREE = 0.3;       // seconds knocked off the stuck timer each time you press to pull
 const QUAKE_TREE_RADIUS = 48;  // trees this close to the slam fall over
@@ -825,14 +830,15 @@ function createPlayer() {
 function createBot(def, i) {
   const { rig, starter: weaponMesh } = makeRigFor(def);
   const stickyMesh = makeStickyMesh(0.7); stickyMesh.visible = false; rig.holder.add(stickyMesh);
-  const flavour = FLAVOURS[Math.floor(rnd(0, FLAVOURS.length))];
+  const flavour = pickRivalFlavour();
+  const isNew = RIVAL_NEW_FLAVOURS.includes(flavour.id);
   const flavourMesh = makeLollipopMesh(flavour.colors); flavourMesh.visible = false; rig.holder.add(flavourMesh);
   const tag = makeNameTag(def.name);
   tag.sprite.position.y = rig.headY + 0.35; rig.root.add(tag.sprite);
   const b = makeEntity({
     name: def.name, maxHp: def.hp, radius: 0.55 * def.scale, isPlayer: false, rig, tag,
     weaponMesh, stickyMesh, sticky: RIVAL_STICKY, usingSticky: false,
-    flavour: flavour.id, flavourMesh, flavourUses: RIVAL_FLAVOUR_USES, usingFlavour: null,
+    flavour: flavour.id, flavourMesh, flavourUses: isNew ? RIVAL_NEW_USES : RIVAL_FLAVOUR_USES, flavourChance: isNew ? RIVAL_NEW_CHANCE : RIVAL_FLAVOUR_CHANCE, usingFlavour: null,
     botDmg: Math.round(rnd(90, 140) / 10) * 10, botCd: rnd(1.6, 2.2), speed: rnd(5.2, 6.2),
     umbrellaTex: stripeTexture('#ffffff', '#' + new T.Color(def.color).getHexString(), 2),
   });
@@ -844,6 +850,12 @@ function createBot(def, i) {
   return b;
 }
 
+function pickRivalFlavour() {
+  const total = FLAVOURS.reduce((t, f) => t + (RIVAL_FLAVOUR_WEIGHT[f.id] || 1), 0);
+  let r = Math.random() * total;
+  for (const f of FLAVOURS) { r -= RIVAL_FLAVOUR_WEIGHT[f.id] || 1; if (r <= 0) return f; }
+  return FLAVOURS[FLAVOURS.length - 1];
+}
 function weaponDef(e) { return e.isPlayer ? WEAPONS[e.weapon] : (e.usingSticky ? WEAPONS.sticky : e.usingFlavour ? WEAPONS[e.usingFlavour] : WEAPONS.bot); }
 // Which flavour power this swing has (player or rival), or null.
 function swingFlavour(e) { return e.isPlayer ? (FLAVOUR_IDS.includes(e.weapon) ? e.weapon : null) : e.usingFlavour; }
@@ -1980,14 +1992,23 @@ function updateBot(b, dt) {
   const moving = move.lengthSq() > 0.01;
   if (b.target && !b.dropping && d < 6) b.yaw = angLerp(b.yaw, Math.atan2(dir.x, dir.z), Math.min(1, dt * 8));
   else if (moving) b.yaw = angLerp(b.yaw, Math.atan2(move.x, move.z), Math.min(1, dt * 8));
-  if (b.target && !b.dropping && !b.stuck && !(b.frozen > 0) && !(b.dizzy > 0) && !b.bubble && d < WEAPONS.bot.range + b.target.radius - 0.2 && b.cd <= 0) {
+  // Fizzy Cola is a blast, so a rival holding one can use it from further away.
+  const nearReach = WEAPONS.bot.range + (b.target ? b.target.radius : 0) - 0.2;
+  const fizzReady = b.flavour === 'fizz' && b.flavourUses > 0;
+  const reach = fizzReady ? Math.max(nearReach, WEAPONS.fizz.range - 0.6) : nearReach;
+  if (b.target && !b.dropping && !b.stuck && !(b.frozen > 0) && !(b.dizzy > 0) && !b.bubble && d < reach && b.cd <= 0) {
     const facing = forwardOf(b.yaw).dot(dir.clone().normalize());
     if (facing > 0.6) {
-      if (b.sticky > 0 && !b.target.stuck && Math.random() < RIVAL_STICKY_CHANCE) { b.usingSticky = true; b.weaponMesh.visible = false; b.stickyMesh.visible = true; }
-      else if (b.flavourUses > 0 && !hasPower(b.target, b.flavour) && Math.random() < RIVAL_FLAVOUR_CHANCE) {
-        b.flavourUses--; b.usingFlavour = b.flavour; b.weaponMesh.visible = false; b.flavourMesh.visible = true;
+      const useFlavour = () => { b.flavourUses--; b.usingFlavour = b.flavour; b.weaponMesh.visible = false; b.flavourMesh.visible = true; };
+      if (d >= nearReach) {
+        // too far for a normal swing: only a fizzy blast reaches
+        if (Math.random() < b.flavourChance) { useFlavour(); startSwing(b); }
+        else b.cd = rnd(0.4, 0.8);
+      } else {
+        if (b.sticky > 0 && !b.target.stuck && Math.random() < RIVAL_STICKY_CHANCE) { b.usingSticky = true; b.weaponMesh.visible = false; b.stickyMesh.visible = true; }
+        else if (b.flavourUses > 0 && !hasPower(b.target, b.flavour) && Math.random() < b.flavourChance) useFlavour();
+        startSwing(b);
       }
-      startSwing(b);
     }
   }
   // hop over small bumps if stuck
@@ -2074,5 +2095,5 @@ sun.position.copy(SUN_OFFSET);
 requestAnimationFrame(frame);
 
 // Small hook for automated testing.
-window.__candyWar = { get honeys() { return honeys; }, CHARACTERS, showCharScreen, get unlocked() { return unlocked; }, get chosenN() { return chosenN; }, collectLolly, get trees() { return trees; }, get falling() { return falling; }, get camYaw() { return camYaw; }, get player() { return player; }, get entities() { return entities; }, get state() { return state; }, damage, setWeapon };
+window.__candyWar = { startMatch, get honeys() { return honeys; }, CHARACTERS, showCharScreen, get unlocked() { return unlocked; }, get chosenN() { return chosenN; }, collectLolly, get trees() { return trees; }, get falling() { return falling; }, get camYaw() { return camYaw; }, get player() { return player; }, get entities() { return entities; }, get state() { return state; }, damage, setWeapon };
 })();

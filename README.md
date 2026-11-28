@@ -53,7 +53,7 @@ It works on a computer (keyboard and mouse) and on phones and tablets (touch con
   - **Golden Honey:** leaves a sticky **honey puddle** for 8 seconds. Rivals walking through it slow right down (you don't get stuck in your own honey).
   - **Bubblegum:** traps a rival in a giant pink **bubble** that floats them up into the air. After 3 seconds it goes **POP** and they drop back down. Hitting someone in a bubble pops it early.
   - **Fizzy Cola:** a fizzy **blast** that throws every rival in front of you backwards (it can knock them off a cliff into the milk).
-  - **Rivals use them too!** Each rival carries one random flavour lollipop with 2 uses, and sometimes swings it instead of a normal hit. Watch which lollipop a rival is holding:
+  - **Rivals use them too!** Each rival carries one random flavour lollipop and sometimes swings it instead of a normal hit. Most rivals (about 6 in 10) carry one of the newer lollipops, Bubblegum or Fizzy Cola. Those get 4 uses and are used about 2 swings in 5, and a rival with Fizzy Cola can blast you from a bit further away. The other flavours get 2 uses and are used about 1 swing in 4. (Change this with the `RIVAL_FLAVOUR_*` and `RIVAL_NEW_*` settings near the top of `game.js`.) Watch which lollipop a rival is holding:
     - Rainbow Swirl makes Pip **dizzy**: she can't walk straight or swing for 3 seconds.
     - Sour Apple makes Pip **shrink**: she's slower and her hits do half damage for 6 seconds.
     - Blue Raspberry **freezes** Pip. Click or press **E** fast (on a phone, tap **SWING** fast) to crack the ice and break out sooner.
