@@ -47,7 +47,13 @@ It works on a computer (keyboard and mouse) and on phones and tablets (touch con
   - rivals try to dodge the falling trees too
   - you get one earthquake per match. The fallen trees stay down until the next match.
   The four flavour lollipops are just for collecting right now. Robert can rename them or turn them into weapons later.
-- **7 rivals** to beat. Their health numbers come from the design document's character list (#2 to #8). The Candy Cane Girl is from the document. The others (Gumdrop Gus, Taffy Tess, Licorice Lou, Marshmallow Max, Jellybean June, Toffee Tom) are placeholder names for Robert to change.
+- **100 characters.** Every character from the design document's health list is in the game, with their own health number. Click **Characters** on the start screen to see them all. Pick one to see them in 3D. Characters look different from each other (shepherdess girls and gummy bears in lots of candy colours), and ones with more health are a bit bigger. Each one starts with a candy cane crook, a candy cane or a lollipop.
+  - You start with **Pip the Candy Shepherdess**. Every other character is locked.
+  - **Try it out (60s):** play a free 60-second try-out with any locked character before you spend coins. Try-outs don't earn coins.
+  - **Unlock:** each character costs coins (150 for #2, going up to 2,600 for #100). Having enough coins doesn't unlock anything by itself. You choose the character, click **Unlock**, and then confirm with **Yes, unlock**, so you can't do it by accident.
+  - Your coins, unlocked characters and chosen character are saved in the browser you play in.
+  - **Names:** #1 and #2 are from the design document. #3 to #8 have placeholder names. The rest show as "Character 9", "Character 10" and so on until Robert names them. To name a character, add it to `CHARACTER_NAMES` near the top of `game.js`.
+- **7 rivals** to beat, picked at random from the 100 characters each match (never the one you're playing).
 - **Kid-friendly:** no blood. When someone's health runs out they *pop* into a cloud of sprinkles and drop some candy.
 - **Coins:** pick up wrapped candies (+5), pop a rival (+50), win (+200). Your coin count is always in the top-right corner. It's saved in your browser, and there's no real money.
 - **The Sugar Storm:** a purple storm wall that slowly closes in so the match ends. Stay inside the circle on the minimap.
@@ -55,7 +61,7 @@ It works on a computer (keyboard and mouse) and on phones and tablets (touch con
 ## Not built yet (from the design document)
 
 - More lollipop weapons (the four flavour lollipops could become weapons)
-- The other ~98 characters, plus unlocking them with coins (with a confirm step and a try-before-you-buy test)
+- Names for characters 9 to 100, and special looks or weapons for each one
 - Real online multiplayer. The rivals in this version are computer players.
 
 ## Files

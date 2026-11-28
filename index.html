@@ -100,8 +100,8 @@
   .tag { opacity: .85; margin: 8px 0 18px; font-size: 15px; }
   .hero { display: flex; gap: 14px; align-items: center; text-align: left; background: rgba(255,255,255,.07);
     border-radius: 14px; padding: 12px 14px; margin-bottom: 16px; }
-  .hero .badge { flex: none; width: 56px; height: 56px; border-radius: 50%;
-    background: radial-gradient(circle at 35% 30%, #ffe0ef, #ff8cc0 55%, #c2457f);
+  .hero .badge { --c: #ff8cc0; flex: none; width: 56px; height: 56px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff, var(--c) 55%); box-shadow: inset 0 -7px 12px rgba(0,0,0,.3);
     display: grid; place-items: center; font-weight: 900; font-size: 26px; color: #fff; text-shadow: 0 2px 0 #8a2a5a; }
   .hero b { font-size: 17px; }
   .hero .hp { color: #ffd0e6; font-weight: 800; }
@@ -114,6 +114,69 @@
     cursor: pointer; letter-spacing: .5px; }
   button:hover { filter: brightness(1.08); }
   button:active { transform: translateY(3px); box-shadow: 0 2px 0 #8f2a5c; }
+  .btnRow { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  button.ghost { background: rgba(255,255,255,.12); box-shadow: 0 4px 0 rgba(0,0,0,.3); border: 2px solid rgba(255,190,220,.55); }
+  button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.4); }
+
+  /* ---------- Try-out banner ---------- */
+  #trialBanner { display: none; position: fixed; left: 50%; top: 96px; transform: translateX(-50%); z-index: 4; font-weight: 800;
+    font-size: 14px; text-align: center; max-width: calc(100vw - 32px); border-color: rgba(255,226,150,.8); }
+  #trialBanner.on { display: block; }
+  body.touch #trialBanner { top: 74px; font-size: 12px; }
+
+  /* ---------- Character screen ---------- */
+  #charScreen { display: none; position: fixed; inset: 0; z-index: 9; pointer-events: none; }
+  #charScreen.on { display: block; }
+  .cpanel { pointer-events: auto; background: rgba(46, 22, 54, .86); border: 2px solid rgba(255,170,210,.45); border-radius: 18px;
+    box-shadow: 0 16px 40px rgba(0,0,0,.4); }
+  #charPanel { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); top: calc(16px + env(safe-area-inset-top, 0px));
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px)); width: min(560px, 54vw); display: flex; flex-direction: column; padding: 14px; }
+  .charHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .charHead h2 { margin: 0; font-size: 26px; letter-spacing: 1px; }
+  .coinPill { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 20px; }
+  .charHint { font-size: 13px; opacity: .8; margin: 6px 0 10px; }
+  #charGrid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: 8px; padding: 2px 4px 2px 2px; overscroll-behavior: contain; align-content: start; }
+  .ccard { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 6px; border-radius: 12px; font: inherit;
+    color: var(--cream); background: rgba(255,255,255,.07); border: 2px solid transparent; box-shadow: none; cursor: pointer; text-align: center; }
+  .ccard:hover { background: rgba(255,255,255,.13); filter: none; }
+  .ccard:active { transform: none; box-shadow: none; }
+  .ccard.viewing { border-color: #fff3a8; background: rgba(255,240,160,.14); }
+  .ccard.chosen .cstate { color: #8fffb0; }
+  .ccard.locked .cbadge { filter: grayscale(.55) brightness(.8); }
+  .ccard.locked .cstate { color: var(--gold); }
+  .cbadge { --c: #ff8cc0; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; font-size: 15px;
+    color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6);
+    background: radial-gradient(circle at 35% 30%, #fff, var(--c) 55%); box-shadow: inset 0 -5px 9px rgba(0,0,0,.3); }
+  .cname { font-size: 12px; font-weight: 700; line-height: 1.2; min-height: 2.4em; display: grid; place-items: center; }
+  .chp { font-size: 11px; opacity: .8; }
+  .cstate { font-size: 11px; font-weight: 800; }
+  #charInfo { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    width: min(380px, calc(46vw - 48px)); padding: 16px 18px; text-align: left; }
+  #ciNum { font-size: 12px; opacity: .75; letter-spacing: .4px; }
+  #ciName { font-size: 24px; font-weight: 900; line-height: 1.15; margin: 2px 0 4px; }
+  #ciHp { font-size: 15px; } #ciHp b { font-size: 20px; color: #ffd0e6; }
+  #ciStatus { font-size: 14px; margin: 8px 0 12px; line-height: 1.4; }
+  #ciButtons { display: flex; gap: 10px; flex-wrap: wrap; }
+  #ciButtons button { font-size: 16px; padding: 11px 20px; }
+  #charBack { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); top: calc(16px + env(safe-area-inset-top, 0px));
+    pointer-events: auto; font-size: 16px; padding: 10px 22px; }
+  @media (max-width: 700px), (max-aspect-ratio: 1/1) {
+    #charPanel { left: 10px; right: 10px; top: auto; width: auto; height: 46%; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); padding: 10px; }
+    #charInfo { left: 10px; right: 10px; width: auto; top: calc(10px + env(safe-area-inset-top, 0px)); bottom: auto; padding: 10px 12px; }
+    #charBack { top: auto; bottom: calc(46% + 20px); right: 12px; padding: 8px 16px; font-size: 14px; }
+    #ciName { font-size: 19px; } #ciStatus { margin: 4px 0 8px; font-size: 13px; }
+    #ciButtons button { font-size: 14px; padding: 9px 14px; }
+    .charHint { display: none; }
+    #charGrid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+  }
+  @media (max-height: 500px) and (min-aspect-ratio: 1/1) {
+    #charPanel { width: min(460px, 52vw); padding: 10px; }
+    .charHint { display: none; }
+    #charInfo { padding: 10px 12px; } #ciName { font-size: 18px; } #ciStatus { margin: 4px 0 8px; font-size: 12px; }
+    #ciButtons button { font-size: 13px; padding: 8px 12px; }
+    #charGrid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+  }
   .muted { opacity: .7; font-size: 13px; margin-top: 14px; }
   #endStats { margin: 10px 0 20px; font-size: 17px; line-height: 1.6; }
   /* ---------- Touch controls (phones and tablets) ---------- */
@@ -214,6 +277,22 @@
   <div class="tbtn" id="btnPause" aria-label="Pause">II</div>
   <div id="rotateHint" class="panel">Turn your phone sideways for the best view</div>
 </div>
+<div id="trialBanner" class="panel"></div>
+<div id="charScreen">
+  <div id="charPanel" class="cpanel">
+    <div class="charHead"><h2>Characters</h2><div class="coinPill"><div class="coin"></div><span id="charCoins">0</span></div></div>
+    <div class="charHint">Pick a character to see them. Try any character for free before you unlock it with coins.</div>
+    <div id="charGrid"></div>
+  </div>
+  <div id="charInfo" class="cpanel">
+    <div id="ciNum"></div>
+    <div id="ciName"></div>
+    <div id="ciHp"></div>
+    <div id="ciStatus"></div>
+    <div id="ciButtons"></div>
+  </div>
+  <button id="charBack" class="ghost">Back</button>
+</div>
 <div id="storm"></div>
 <div id="hurt"></div>
 
@@ -222,10 +301,10 @@
     <h1>CANDY WAR</h1>
     <div class="tag">Drop onto Sweet Island. Grab a lollipop. Be the last one standing.</div>
     <div class="hero">
-      <div class="badge">P</div>
+      <div class="badge" id="heroBadge">1</div>
       <div>
-        <b>Pip the Candy Shepherdess</b> &middot; <span class="hp">4,320 health</span><br class="heroText">
-        <span class="heroText" style="opacity:.8;font-size:14px">Starting character. Her shepherd's crook is a candy cane. Collect every kind of lollipop on the island to get the MEGA LOLLIPOP and make an earthquake!</span>
+        <b id="heroName">Pip the Candy Shepherdess</b> &middot; <span class="hp" id="heroHp">4,320 health</span><br class="heroText">
+        <span class="heroText" id="heroText" style="opacity:.8;font-size:14px">Starting character.</span>
       </div>
     </div>
     <div class="controls">
@@ -243,7 +322,7 @@
       Buttons: <b>Swing</b>, <b>Jump</b>, and the swap button for your weapons.<br>
       Turn your phone sideways for the best view.
     </div>
-    <button id="startBtn">Drop in!</button>
+    <div class="btnRow"><button id="startBtn">Drop in!</button><button id="charsBtn" class="ghost">Characters</button></div>
     <div class="muted">Coins: <b id="titleCoins">0</b> &middot; Coins are earned by playing. There is no real money.</div>
   </div>
 </div>
@@ -260,7 +339,7 @@
   <div class="card">
     <h1 id="endTitle" style="font-size:52px">SWEET VICTORY!</h1>
     <div id="endStats"></div>
-    <button id="againBtn">Play again</button>
+    <div class="btnRow"><button id="againBtn">Play again</button><button id="endCharsBtn" class="ghost">Characters</button></div>
   </div>
 </div>
 

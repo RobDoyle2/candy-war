@@ -9,9 +9,6 @@ const T = THREE;
 const V3 = T.Vector3;
 
 // ---------------------------------------------------------------- config
-const PLAYER_NAME = 'Pip the Candy Shepherdess';
-const PLAYER_HP = 4320;
-
 const WEAPONS = {
   crook:  { name: 'Candy Cane Crook',      dmg: 260, range: 3.4, cd: 0.55, dur: 0.42, wind: 0.38, strike: 0.6, knock: 7,  multi: false },
   hammer: { name: 'Giant Hammer Lollipop', dmg: 820, range: 4.4, cd: 1.10, dur: 0.78, wind: 0.46, strike: 0.6, knock: 17, multi: true },
@@ -20,17 +17,55 @@ const WEAPONS = {
   bot:    { name: 'Lollipop',              dmg: 120, range: 3.0, cd: 1.80, dur: 0.55, wind: 0.45, strike: 0.62, knock: 6, multi: false },
 };
 
-// Rival health numbers come from the design document's character list (#2 to #8).
-// Names other than "Candy Cane Girl" are placeholders for Robert to change.
-const RIVALS = [
-  { name: 'Candy Cane Girl', hp: 3850, kind: 'girl', color: 0xd8203c },
-  { name: 'Gumdrop Gus',     hp: 5100, kind: 'gummy', color: 0x3fcf5a },
-  { name: 'Taffy Tess',      hp: 2970, kind: 'gummy', color: 0xff6fb5 },
-  { name: 'Licorice Lou',    hp: 4690, kind: 'gummy', color: 0x3a1328 },
-  { name: 'Marshmallow Max', hp: 3660, kind: 'gummy', color: 0xf7f1ea, soft: true },
-  { name: 'Jellybean June',  hp: 2770, kind: 'gummy', color: 0xff9a2e },
-  { name: 'Toffee Tom',      hp: 4040, kind: 'gummy', color: 0xc77a2a },
+// ---------------------------------------------------------------- characters
+// All 100 characters from the design document's Character Health List, in order.
+const CHAR_HEALTH = [
+  4320, 3850, 5100, 2970, 4690, 3660, 2770, 4040, 5380, 2240, 2370, 4780, 2480, 3890, 5020, 2290, 4620, 3100, 2190, 2440,
+  4240, 4160, 2350, 3240, 2460, 4860, 4190, 2300, 4930, 2630, 3150, 5270, 5260, 5910, 2310, 4990, 5030, 4050, 2250, 3140,
+  2230, 4890, 2680, 3490, 5840, 2730, 4800, 2600, 4960, 3580, 4900, 5540, 2920, 2520, 5010, 5570, 5320, 2960, 3920, 2490,
+  4840, 2320, 4920, 5780, 5210, 3060, 4570, 4760, 4200, 3610, 4410, 5690, 4350, 3870, 3540, 3280, 5530, 3250, 2410, 4980,
+  5310, 4720, 4560, 3760, 4310, 3480, 5160, 5950, 5580, 4650, 5610, 2840, 5220, 5990, 4530, 4170, 2200, 2390, 5640, 4970,
 ];
+// Names: #1 and #2 are from the design document. #3 to #8 are placeholders. Robert can change any of these,
+// and add names for the rest (they show as "Character N" until they have one).
+const CHARACTER_NAMES = {
+  1: 'Pip the Candy Shepherdess', 2: 'Candy Cane Girl', 3: 'Gumdrop Gus', 4: 'Taffy Tess',
+  5: 'Licorice Lou', 6: 'Marshmallow Max', 7: 'Jellybean June', 8: 'Toffee Tom',
+};
+const CANDY_COLORS = ['#ff6fb5', '#ff4f7a', '#ffd23f', '#5fe08a', '#5fb8ff', '#b77cff', '#ff9a2e', '#3fcfc0', '#c77a2a', '#ff8fd0',
+  '#9fe6ff', '#e2c4ff', '#8ff04f', '#ffb21f', '#f7f1ea', '#3a1328', '#d8203c', '#7a4a2c'];
+const SKIN_TONES = ['#ffd9c4', '#f6c7a8', '#e0a98a', '#c68a66', '#9a6646', '#6e4630'];
+const HAIR_COLORS = ['#f7d27a', '#5a2e1c', '#2a1a14', '#c0602a', '#ff8fd0', '#7fc8ff', '#f4eee4', '#b77cff'];
+const STARTER_NAMES = { crook: 'Candy Cane Crook', cane: 'Candy Cane', lollipop: 'Lollipop' };
+function charPrice(n) { return n === 1 ? 0 : Math.round((150 + (n - 2) * 25) / 50) * 50; }
+function makeCharDef(n, hp) {
+  const r = mulberry32(n * 9973 + 17);
+  const pick = a => a[Math.floor(r() * a.length)];
+  const d = { n, hp, name: CHARACTER_NAMES[n] || `Character ${n}`, price: charPrice(n), scale: 0.88 + (hp - 2190) / (5990 - 2190) * 0.3 };
+  if (n === 1) Object.assign(d, { kind: 'girl', color: '#ff9cc6', weapon: 'crook', look: { dress: '#ff9cc6', skin: '#ffd9c4', hair: '#f7d27a', accent: '#ff5fa2', bonnet: '#ffe0ee' } });
+  else if (n === 2) Object.assign(d, { kind: 'girl', color: '#d8203c', weapon: 'cane', look: { dress: '#d8203c', stripe: true, skin: '#f6c7a8', hair: '#5a2e1c', accent: '#d8203c', bonnet: null } });
+  else if (n <= 8) {
+    const g = { 3: ['#3fcf5a'], 4: ['#ff6fb5'], 5: ['#3a1328'], 6: ['#f7f1ea', true], 7: ['#ff9a2e'], 8: ['#c77a2a'] }[n];
+    Object.assign(d, { kind: 'gummy', color: g[0], soft: !!g[1], weapon: 'lollipop' });
+  } else if (r() < 0.45) {
+    const dress = pick(CANDY_COLORS);
+    Object.assign(d, { kind: 'girl', color: dress, weapon: r() < 0.5 ? 'cane' : 'lollipop',
+      look: { dress, stripe: r() < 0.3, skin: pick(SKIN_TONES), hair: pick(HAIR_COLORS), accent: pick(CANDY_COLORS), bonnet: r() < 0.5 ? pick(CANDY_COLORS) : null } });
+  } else {
+    Object.assign(d, { kind: 'gummy', color: pick(CANDY_COLORS), soft: r() < 0.15, weapon: r() < 0.2 ? 'cane' : 'lollipop' });
+  }
+  d.weaponName = STARTER_NAMES[d.weapon];
+  return d;
+}
+const CHARACTERS = CHAR_HEALTH.map((hp, i) => makeCharDef(i + 1, hp));
+const RIVAL_COUNT = 7;
+
+// Saved in this browser: which characters are unlocked, and which one is chosen.
+let unlocked = new Set([1]);
+try { for (const n of JSON.parse(localStorage.getItem('candywar.unlocked') || '[]')) unlocked.add(n); } catch (e) { /* storage blocked */ }
+let chosenN = 1;
+try { const c = parseInt(localStorage.getItem('candywar.char') || '1', 10); if (unlocked.has(c)) chosenN = c; } catch (e) { /* ignore */ }
+function saveRoster() { try { localStorage.setItem('candywar.unlocked', JSON.stringify([...unlocked])); localStorage.setItem('candywar.char', String(chosenN)); } catch (e) { /* ignore */ } }
 
 const SEA = -18;            // height of the strawberry-milk sea
 const CLIFF_BOTTOM = -26;
@@ -732,39 +767,46 @@ function makeEntity(opts) {
   return e;
 }
 
+function makeRigFor(def) {
+  let rig;
+  if (def.kind === 'girl') {
+    const L = def.look;
+    rig = makeGirl({ dress: L.dress, dressMap: L.stripe ? stripeTexture('#ffffff', L.dress, 3) : null, skin: L.skin, hair: L.hair, accent: L.accent, bonnet: L.bonnet });
+  } else rig = makeGummy({ color: def.color, soft: def.soft });
+  rig.sc = def.scale;
+  rig.root.scale.setScalar(def.scale);
+  let starter;
+  if (def.weapon === 'crook') starter = makeCaneMesh(2.3, 0.32, 0.065);
+  else if (def.weapon === 'cane') starter = makeCaneMesh(1.5, 0.25, 0.07);
+  else starter = makeLollipopMesh([def.color, '#ffffff', ['#ffe066', '#5fcfff', '#ff5f9a'][def.n % 3], '#ffffff']);
+  rig.holder.add(starter);
+  return { rig, starter };
+}
+
 function createPlayer() {
-  const rig = makeGirl({ dress: '#ff9cc6', skin: '#ffd9c4', hair: '#f7d27a', accent: '#ff5fa2', bonnet: '#ffe0ee' });
-  const crook = makeCaneMesh(2.3, 0.32, 0.065); rig.holder.add(crook);
+  const def = playingChar;
+  const { rig, starter: crook } = makeRigFor(def);
   const hammer = makeHammerMesh(); hammer.visible = false; rig.holder.add(hammer);
   const sticky = makeStickyMesh(0.85); sticky.visible = false; rig.holder.add(sticky);
   const mega = makeMegaMesh(0.85); mega.visible = false; rig.holder.add(mega);
-  const p = makeEntity({ name: PLAYER_NAME, maxHp: PLAYER_HP, isPlayer: true, rig, weapons: { crook, hammer, sticky, mega }, hasHammer: false, sticky: 0, lollies: new Set(), hasMega: false, megaUsed: false });
+  const p = makeEntity({ name: def.name, maxHp: def.hp, radius: 0.55 * def.scale, isPlayer: true, rig, weapons: { crook, hammer, sticky, mega }, hasHammer: false, sticky: 0, lollies: new Set(), hasMega: false, megaUsed: false });
   p.pos.set(SPAWN.x, 58, SPAWN.z);
   return p;
 }
 
 function createBot(def, i) {
-  let rig, weaponMesh;
-  if (def.kind === 'girl') {
-    rig = makeGirl({ dressMap: stripeTexture('#ffffff', '#d8203c', 3), skin: '#f6c7a8', hair: '#5a2e1c', accent: '#d8203c', bonnet: null });
-    weaponMesh = makeCaneMesh(1.5, 0.25, 0.07);
-  } else {
-    rig = makeGummy(def);
-    const c = '#' + new T.Color(def.color).getHexString();
-    weaponMesh = makeLollipopMesh([c, '#ffffff', ['#ffe066', '#5fcfff', '#ff5f9a'][i % 3], '#ffffff']);
-  }
-  rig.holder.add(weaponMesh);
+  const { rig, starter: weaponMesh } = makeRigFor(def);
   const stickyMesh = makeStickyMesh(0.7); stickyMesh.visible = false; rig.holder.add(stickyMesh);
   const tag = makeNameTag(def.name);
   tag.sprite.position.y = rig.headY + 0.35; rig.root.add(tag.sprite);
   const b = makeEntity({
-    name: def.name, maxHp: def.hp, isPlayer: false, rig, tag,
+    name: def.name, maxHp: def.hp, radius: 0.55 * def.scale, isPlayer: false, rig, tag,
     weaponMesh, stickyMesh, sticky: RIVAL_STICKY, usingSticky: false,
     botDmg: Math.round(rnd(90, 140) / 10) * 10, botCd: rnd(1.6, 2.2), speed: rnd(5.2, 6.2),
     umbrellaTex: stripeTexture('#ffffff', '#' + new T.Color(def.color).getHexString(), 2),
   });
   tag.draw(1, b.hp);
-  const th = (i / RIVALS.length) * Math.PI * 2 + rnd(-0.3, 0.3);
+  const th = (i / RIVAL_COUNT) * Math.PI * 2 + rnd(-0.3, 0.3);
   const lr = rnd(0.35, 0.75) * islandRadius(th);
   b.landing = new V3(Math.cos(th) * lr, 0, Math.sin(th) * lr);
   b.pos.set(b.landing.x * 0.6 + rnd(-8, 8), rnd(52, 66), b.landing.z * 0.6 + rnd(-8, 8));
@@ -847,7 +889,7 @@ function stickyHit(e, hits) {
   m.position.set(rnd(-0.06, 0.06), target.rig.headTop + 0.05 + 1.35 * 0.55, -0.04);
   target.rig.body.add(m);
   target.stuck = { t: STICKY_STUCK_TIME, from: e, mesh: m };
-  const th = target.pos.clone(); th.y += target.rig.headTop + 0.3;
+  const th = target.pos.clone(); th.y += target.rig.headTop * target.rig.sc + 0.3;
   floatText('STUCK!', th, 'pink'); sfx.squelch();
   sprinkleBurst(th, 10, 3);
   if (e.isPlayer) {
@@ -1033,7 +1075,7 @@ const hairBits = [];
 const hairBitGeo = new T.SphereGeometry(0.1, 10, 8);
 function hairFly(o) {
   const mat = o.rig.hair[0].material;
-  const base = o.pos.clone(); base.y += o.rig.headTop;
+  const base = o.pos.clone(); base.y += o.rig.headTop * o.rig.sc;
   const back = forwardOf(o.yaw).multiplyScalar(-1);
   for (let i = 0; i < 6; i++) {
     const m = new T.Mesh(hairBitGeo, mat); m.position.copy(base).add(new V3(rnd(-0.15, 0.15), rnd(0, 0.15), rnd(-0.15, 0.15)));
@@ -1057,7 +1099,7 @@ function pullOffSticky(o) {
   const st = o.stuck; o.stuck = null;
   o.rig.body.remove(st.mesh);
   if (!o.alive) return;
-  const head = o.pos.clone(); head.y += o.rig.headTop + 0.4;
+  const head = o.pos.clone(); head.y += o.rig.headTop * o.rig.sc + 0.4;
   if (!o.bald) {
     o.bald = true;
     for (const h of o.rig.hair) h.visible = false;
@@ -1077,7 +1119,7 @@ function damage(o, amount, from, cause) {
   o.lastCause = cause || (from ? 'hit' : 'storm');
   o.hp = Math.max(0, o.hp - amount);
   o.flash = 0.15; o.squash = 1;
-  const head = o.pos.clone(); head.y += o.rig.headY;
+  const head = o.pos.clone(); head.y += o.rig.headY * o.rig.sc;
   if (o.isPlayer) { floatText('-' + fmt(amount), head, 'me'); sfx.hurt(); $('hurt').style.opacity = 1; setTimeout(() => { $('hurt').style.opacity = 0; }, 140); }
   else if (from && from.isPlayer) floatText(fmt(amount), head, amount >= 600 ? 'big' : '');
   if (o.tag) o.tag.draw(o.hp / o.maxHp, o.hp);
@@ -1194,6 +1236,7 @@ function updateCandies(dt) {
   }
 }
 function addCoins(n, at) {
+  if (trialMode) return;
   savedCoins += n; coinsThisMatch += n; saveCoins();
   $('coins').textContent = fmt(savedCoins);
   const box = $('coinBox'); box.classList.remove('bump'); void box.offsetWidth; box.classList.add('bump');
@@ -1431,11 +1474,24 @@ function clearMatch() {
   floaters.length = 0;
   $('feed').innerHTML = '';
 }
-function startMatch() {
+let playingChar = CHARACTERS[0], trialMode = false, trialLeft = 0;
+const TRIAL_TIME = 60;
+function pickRivals(exceptN) {
+  const pool = CHARACTERS.filter(c => c.n !== exceptN);
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  return pool.slice(0, RIVAL_COUNT);
+}
+function startMatch(trialDef) {
   clearMatch();
+  hideCharScreen();
+  trialMode = !!trialDef; trialLeft = TRIAL_TIME;
+  playingChar = trialDef || CHARACTERS[chosenN - 1];
   matchTime = 0; kills = 0; coinsThisMatch = 0;
   player = createPlayer();
-  entities = [player, ...RIVALS.map(createBot)];
+  entities = [player, ...pickRivals(playingChar.n).map(createBot)];
+  $('hpName').textContent = playingChar.name;
+  $('slot1').innerHTML = `<b>1</b>${playingChar.weaponName}`;
+  $('trialBanner').classList.toggle('on', trialMode);
   hammerStand.g.visible = true; stickyStand.g.visible = true; stickyStand.respawn = 0;
   resetTrees();
   for (const f of flavourPickups) f.g.visible = true;
@@ -1457,22 +1513,115 @@ function startMatch() {
   showMsg('Drop in!', touch.on ? 'Steer your candy umbrella with the joystick.' : 'Steer your candy umbrella with W A S D.', 3);
   requestLock();
 }
-function endMatch(won) {
+function endMatch(won, timeUp) {
   if (state === 'over') return;
   state = 'over';
-  if (won) { addCoins(200, player.pos.clone().add(new V3(0, 2.5, 0))); sfx.win(); for (let i = 0; i < 6; i++) setTimeout(() => sprinkleBurst(player.pos.clone().add(new V3(rnd(-2, 2), 3, rnd(-2, 2))), 40, 9), i * 200); }
+  $('trialBanner').classList.remove('on');
+  if (timeUp) sfx.pickup();
+  else if (won) { addCoins(200, player.pos.clone().add(new V3(0, 2.5, 0))); sfx.win(); for (let i = 0; i < 6; i++) setTimeout(() => sprinkleBurst(player.pos.clone().add(new V3(rnd(-2, 2), 3, rnd(-2, 2))), 40, 9), i * 200); }
   else sfx.lose();
   if (document.pointerLockElement) document.exitPointerLock();
   setTimeout(() => {
     $('msg').classList.remove('show'); msgTimer = 0;
     for (const f of floaters) f.el.remove(); floaters.length = 0;
-    $('endTitle').textContent = won ? 'SWEET VICTORY!' : 'YOU GOT POPPED!';
+    $('endTitle').textContent = timeUp ? 'TRY-OUT OVER' : won ? 'SWEET VICTORY!' : 'YOU GOT POPPED!';
     const place = won ? 1 : placeShown;
-    $('endStats').innerHTML =
-      (won ? 'You are the last one standing on Sweet Island!<br>' : `You came <b>#${place}</b> out of ${RIVALS.length + 1}.<br>`) +
-      `Rivals popped: <b>${kills}</b><br>Coins this match: <b>+${fmt(coinsThisMatch)}</b> &middot; Total coins: <b>${fmt(savedCoins)}</b>`;
+    if (trialMode) {
+      const c = playingChar, need = Math.max(0, c.price - savedCoins);
+      $('endStats').innerHTML = `You tried out <b>${c.name}</b> (${fmt(c.hp)} health).<br>Rivals popped: <b>${kills}</b><br>` +
+        `Try-outs don't earn coins. Unlocking ${c.name} costs <b>${fmt(c.price)}</b> coins` + (need ? ` (you need ${fmt(need)} more).` : '. You have enough!');
+      $('againBtn').textContent = 'Try again';
+    } else {
+      $('endStats').innerHTML =
+        (won ? 'You are the last one standing on Sweet Island!<br>' : `You came <b>#${place}</b> out of ${RIVAL_COUNT + 1}.<br>`) +
+        `Rivals popped: <b>${kills}</b><br>Coins this match: <b>+${fmt(coinsThisMatch)}</b> &middot; Total coins: <b>${fmt(savedCoins)}</b>`;
+      $('againBtn').textContent = 'Play again';
+    }
     $('endScreen').classList.add('on'); $('touch').classList.remove('on');
-  }, won ? 1800 : 1500);
+  }, won ? 1800 : timeUp ? 600 : 1500);
+}
+
+// ---------------------------------------------------------------- character screen
+const showcase = { rig: null, n: 0, pos: new V3(SPAWN.x, cakeHeight(SPAWN.x, SPAWN.z), SPAWN.z) };
+let viewN = 1, confirming = false;
+function charHex(c) { return '#' + new T.Color(c.color).getHexString(); }
+function buildCharGrid() {
+  $('charGrid').innerHTML = CHARACTERS.map(c => `<button class="ccard" id="cc${c.n}" data-n="${c.n}">` +
+    `<span class="cbadge" style="--c:${charHex(c)}">${c.n}</span><span class="cname">${c.name}</span>` +
+    `<span class="chp">${fmt(c.hp)} health</span><span class="cstate"></span></button>`).join('');
+  $('charGrid').addEventListener('click', e => { const b = e.target.closest('.ccard'); if (b) viewChar(+b.dataset.n); });
+}
+function refreshCharGrid() {
+  for (const c of CHARACTERS) {
+    const el = $('cc' + c.n); const open = unlocked.has(c.n);
+    el.classList.toggle('locked', !open); el.classList.toggle('chosen', c.n === chosenN); el.classList.toggle('viewing', c.n === viewN);
+    el.querySelector('.cstate').textContent = c.n === chosenN ? 'Chosen' : open ? 'Unlocked' : `${fmt(c.price)} coins`;
+  }
+  $('charCoins').textContent = fmt(savedCoins);
+}
+function viewChar(n) {
+  viewN = n; confirming = false;
+  const c = CHARACTERS[n - 1];
+  if (showcase.rig) scene.remove(showcase.rig.root);
+  showcase.rig = makeRigFor(c).rig;
+  showcase.rig.root.position.copy(showcase.pos);
+  showcase.rig.arm.rotation.x = -0.5;
+  scene.add(showcase.rig.root);
+  renderCharInfo(); refreshCharGrid();
+}
+function renderCharInfo() {
+  const c = CHARACTERS[viewN - 1], open = unlocked.has(c.n);
+  $('ciNum').textContent = `Character #${c.n}` + (CHARACTER_NAMES[c.n] ? '' : ' (no name yet)');
+  $('ciName').textContent = c.name;
+  $('ciHp').innerHTML = `<b>${fmt(c.hp)}</b> health &middot; ${c.weaponName}`;
+  const btns = $('ciButtons');
+  if (confirming) {
+    $('ciStatus').innerHTML = `Unlock <b>${c.name}</b> for <b>${fmt(c.price)}</b> coins? You will have ${fmt(savedCoins - c.price)} coins left.`;
+    btns.innerHTML = '<button id="ciYes">Yes, unlock</button><button id="ciNo" class="ghost">Cancel</button>';
+    $('ciYes').onclick = () => unlockChar(c); $('ciNo').onclick = () => { confirming = false; renderCharInfo(); };
+  } else if (open) {
+    $('ciStatus').textContent = c.n === chosenN ? 'This is your character.' : 'Unlocked.';
+    btns.innerHTML = (c.n === chosenN ? '' : `<button id="ciChoose">Choose ${c.name}</button>`) + '<button id="ciPlay"' + (c.n === chosenN ? '' : ' class="ghost"') + '>Drop in!</button>';
+    if ($('ciChoose')) $('ciChoose').onclick = () => { chosenN = c.n; saveRoster(); sfx.candy(); renderCharInfo(); refreshCharGrid(); updateHero(); };
+    $('ciPlay').onclick = () => { initAudio(); if (c.n !== chosenN) { chosenN = c.n; saveRoster(); updateHero(); } startMatch(); };
+  } else {
+    const need = c.price - savedCoins;
+    $('ciStatus').innerHTML = need > 0 ? `Locked. Costs <b>${fmt(c.price)}</b> coins. You need ${fmt(need)} more.` : `Locked. Costs <b>${fmt(c.price)}</b> coins.`;
+    btns.innerHTML = `<button id="ciTry" class="ghost">Try it out (60s)</button><button id="ciUnlock"${need > 0 ? ' disabled' : ''}>Unlock for ${fmt(c.price)} coins</button>`;
+    $('ciTry').onclick = () => { initAudio(); startMatch(c); };
+    $('ciUnlock').onclick = () => { if (savedCoins >= c.price) { confirming = true; renderCharInfo(); } };
+  }
+}
+function unlockChar(c) {
+  if (savedCoins < c.price || unlocked.has(c.n)) return;
+  savedCoins -= c.price; saveCoins();
+  unlocked.add(c.n); chosenN = c.n; saveRoster();
+  confirming = false; sfx.win();
+  sprinkleBurst(showcase.pos.clone().add(new V3(0, 2.5, 0)), 60, 7);
+  renderCharInfo(); refreshCharGrid(); updateHero();
+}
+function showCharScreen(n) {
+  clearMatch();
+  for (const id of ['titleScreen', 'endScreen', 'pauseScreen']) $(id).classList.remove('on');
+  $('hud').classList.remove('on'); $('touch').classList.remove('on'); $('trialBanner').classList.remove('on');
+  $('storm').classList.remove('on');
+  if (document.pointerLockElement) document.exitPointerLock();
+  state = 'chars';
+  $('charScreen').classList.add('on');
+  viewChar(n || chosenN);
+  const el = $('cc' + viewN); if (el) el.scrollIntoView({ block: 'nearest' });
+}
+function hideCharScreen() {
+  $('charScreen').classList.remove('on');
+  if (showcase.rig) { scene.remove(showcase.rig.root); showcase.rig = null; }
+}
+function updateShowcase(dt) { if (showcase.rig) showcase.rig.root.rotation.y += dt * 0.6; }
+function updateHero() {
+  const c = CHARACTERS[chosenN - 1];
+  $('heroBadge').textContent = c.n; $('heroBadge').style.setProperty('--c', charHex(c));
+  $('heroName').textContent = c.name; $('heroHp').textContent = `${fmt(c.hp)} health`;
+  $('heroText').textContent = c.n === 1 ? "Starting character. Her shepherd's crook is a candy cane." : `Character #${c.n}. Starts with a ${c.weaponName.toLowerCase()}.`;
+  $('titleCoins').textContent = fmt(savedCoins);
 }
 
 // ---------------------------------------------------------------- HUD
@@ -1660,6 +1809,15 @@ function updateBot(b, dt) {
 
 const camTarget = new V3();
 function updateCamera(dt) {
+  if (state === 'chars' && showcase.rig) {
+    const M = showcase.pos, d = 6.2, tanH = Math.tan(T.MathUtils.degToRad(camera.fov / 2));
+    const portrait = window.innerWidth < window.innerHeight || window.innerWidth < 700;
+    const nx = portrait ? 0 : 0.5, ny = portrait ? 0.3 : 0.38;
+    camera.position.set(M.x, M.y + 1.4, M.z + d);
+    camera.lookAt(M.x - nx * tanH * camera.aspect * d, M.y + 1.1 - ny * tanH * d, M.z);
+    sun.position.copy(M).add(SUN_OFFSET); sun.target.position.copy(M);
+    return;
+  }
   if (state === 'title') {
     const t = clock.elapsedTime * 0.06;
     camera.position.set(Math.cos(t) * 125, 48, Math.sin(t) * 125);
@@ -1689,7 +1847,14 @@ function frame() {
     matchTime += dt;
     updatePlayer(dt);
     for (const e of entities) if (!e.isPlayer) updateBot(e, dt);
+    if (trialMode) {
+      trialLeft -= dt;
+      $('trialBanner').textContent = `Trying out ${playingChar.name}: ${Math.max(0, Math.ceil(trialLeft))}s left (no coins in try-outs)`;
+      if (trialLeft <= 0 && player.alive) endMatch(false, true);
+    }
     updateZone(dt);
+  } else if (state === 'chars') {
+    updateShowcase(dt);
   } else if (state === 'over') {
     for (const e of entities) if (!e.isPlayer && e.alive) { physics(e, new V3(), dt); animateRig(e, dt, false); }
   }
@@ -1708,13 +1873,16 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
-$('titleCoins').textContent = fmt(savedCoins);
+buildCharGrid(); updateHero();
 $('startBtn').addEventListener('click', () => { initAudio(); startMatch(); });
-$('againBtn').addEventListener('click', () => { initAudio(); startMatch(); });
+$('againBtn').addEventListener('click', () => { initAudio(); startMatch(trialMode ? playingChar : undefined); });
+$('charsBtn').addEventListener('click', () => showCharScreen());
+$('endCharsBtn').addEventListener('click', () => showCharScreen(trialMode ? playingChar.n : chosenN));
+$('charBack').addEventListener('click', () => { hideCharScreen(); state = 'title'; updateHero(); $('titleScreen').classList.add('on'); });
 $('resumeBtn').addEventListener('click', resume);
 sun.position.copy(SUN_OFFSET);
 requestAnimationFrame(frame);
 
 // Small hook for automated testing.
-window.__candyWar = { collectLolly, get trees() { return trees; }, get falling() { return falling; }, get camYaw() { return camYaw; }, get player() { return player; }, get entities() { return entities; }, get state() { return state; }, damage, setWeapon };
+window.__candyWar = { CHARACTERS, showCharScreen, get unlocked() { return unlocked; }, get chosenN() { return chosenN; }, collectLolly, get trees() { return trees; }, get falling() { return falling; }, get camYaw() { return camYaw; }, get player() { return player; }, get entities() { return entities; }, get state() { return state; }, damage, setWeapon };
 })();
