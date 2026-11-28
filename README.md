@@ -1,0 +1,52 @@
+# Candy War: first playable version
+
+A 3D candy battle royale, built from Robert's *Candy War Game Design Document*.
+
+## How to play it
+
+**Easiest:** double-click `candy-war/index.html`. It opens in your web browser (Chrome, Edge or Firefox work best).
+Everything it needs is in this folder, so it works without the internet.
+
+**Or with a little web server** (from the repository folder):
+
+```
+python3 -m http.server 8080
+```
+
+then open <http://localhost:8080/candy-war/> in your browser.
+
+You need a keyboard and mouse. Click **Drop in!** to start.
+
+| Key | What it does |
+| --- | --- |
+| W A S D | Move (and steer your umbrella while you drop in) |
+| Shift | Run |
+| Mouse | Look around (if the mouse doesn't turn the camera, hold the right mouse button and drag) |
+| Left click | Swing your weapon |
+| Space | Jump |
+| 1 / 2, Q or mouse wheel | Swap between the Candy Cane Crook and the Giant Hammer Lollipop |
+| Esc or P | Pause |
+| M | Sound on/off |
+
+## What's in this version
+
+- **Sweet Island:** one small island. The ground is cake with frosting and sprinkles. The cliffs are cut cake, so you can see the layers: frosting, sponge, cream, jam and chocolate. Around the island is a sea of strawberry milk. If you fall in, it washes you back to shore and you lose a little health.
+- **Cotton candy trees** grow all over the island, along with rock candy crystals and gumdrops.
+- **Pip the Candy Shepherdess**, the Bo Peep-style starting character, with **4,320 health**. Her shepherd's crook is a candy cane, and it is her starting weapon.
+- **The Giant Hammer Lollipop**, waiting on a glowing cake stand near where you land. It hits hard, hits everyone in front of you, and makes the ground shake.
+- **7 rivals** to beat. Their health numbers come from the design document's character list (#2 to #8). The Candy Cane Girl is from the document. The others (Gumdrop Gus, Taffy Tess, Licorice Lou, Marshmallow Max, Jellybean June, Toffee Tom) are placeholder names for Robert to change.
+- **Kid-friendly:** no blood. When someone's health runs out they *pop* into a cloud of sprinkles and drop some candy.
+- **Coins:** pick up wrapped candies (+5), pop a rival (+50), win (+200). Your coin count is always in the top-right corner. It's saved in your browser, and there's no real money.
+- **The Sugar Storm:** a purple storm wall that slowly closes in so the match ends. Stay inside the circle on the minimap.
+
+## Not built yet (from the design document)
+
+- The other lollipops (pink sticky lollipop, and so on) and the Mega Lollipop earthquake
+- The other ~98 characters, plus unlocking them with coins (with a confirm step and a try-before-you-buy test)
+- Real online multiplayer. The rivals in this version are computer players.
+
+## Files
+
+- `index.html`: the page, the screen layout and the menus
+- `game.js`: the whole game (island, characters, weapons, rivals, coins, storm)
+- `vendor/three.min.js`: the [three.js](https://threejs.org) 3D library (MIT licence, see `vendor/three-LICENSE.txt`)

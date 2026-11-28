@@ -1,0 +1,1239 @@
+/* Candy War: first playable version.
+ * One small island made of cake, candy cliffs, cotton candy trees,
+ * Pip the Candy Shepherdess (4,320 health) and the Giant Hammer Lollipop.
+ * Kid-friendly: no blood. Rivals "pop" into sprinkles when their health runs out.
+ */
+(() => {
+'use strict';
+const T = THREE;
+const V3 = T.Vector3;
+
+// ---------------------------------------------------------------- config
+const PLAYER_NAME = 'Pip the Candy Shepherdess';
+const PLAYER_HP = 4320;
+
+const WEAPONS = {
+  crook:  { name: 'Candy Cane Crook',      dmg: 260, range: 3.4, cd: 0.55, dur: 0.42, wind: 0.38, strike: 0.6, knock: 7,  multi: false },
+  hammer: { name: 'Giant Hammer Lollipop', dmg: 820, range: 4.4, cd: 1.10, dur: 0.78, wind: 0.46, strike: 0.6, knock: 17, multi: true },
+  bot:    { name: 'Lollipop',              dmg: 120, range: 3.0, cd: 1.80, dur: 0.55, wind: 0.45, strike: 0.62, knock: 6, multi: false },
+};
+
+// Rival health numbers come from the design document's character list (#2 to #8).
+// Names other than "Candy Cane Girl" are placeholders for Robert to change.
+const RIVALS = [
+  { name: 'Candy Cane Girl', hp: 3850, kind: 'girl', color: 0xd8203c },
+  { name: 'Gumdrop Gus',     hp: 5100, kind: 'gummy', color: 0x3fcf5a },
+  { name: 'Taffy Tess',      hp: 2970, kind: 'gummy', color: 0xff6fb5 },
+  { name: 'Licorice Lou',    hp: 4690, kind: 'gummy', color: 0x3a1328 },
+  { name: 'Marshmallow Max', hp: 3660, kind: 'gummy', color: 0xf7f1ea, soft: true },
+  { name: 'Jellybean June',  hp: 2770, kind: 'gummy', color: 0xff9a2e },
+  { name: 'Toffee Tom',      hp: 4040, kind: 'gummy', color: 0xc77a2a },
+];
+
+const SEA = -18;            // height of the strawberry-milk sea
+const CLIFF_BOTTOM = -26;
+const GRAVITY = 30;
+const STORM_DPS = 50;
+
+// ---------------------------------------------------------------- helpers
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const seeded = mulberry32(20261128);
+const rnd = (a = 0, b = 1) => a + Math.random() * (b - a);
+const srnd = (a = 0, b = 1) => a + seeded() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const ease = t => t * t * (3 - 2 * t);
+const fmt = n => Math.max(0, Math.round(n)).toLocaleString('en-US');
+function angLerp(a, b, t) { let d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return a + d * t; }
+const $ = id => document.getElementById(id);
+
+let savedCoins = 0;
+try { savedCoins = parseInt(localStorage.getItem('candywar.coins') || '0', 10) || 0; } catch (e) { /* storage blocked */ }
+function saveCoins() { try { localStorage.setItem('candywar.coins', String(savedCoins)); } catch (e) { /* ignore */ } }
+
+// ---------------------------------------------------------------- island shape
+function islandRadius(theta) {
+  return 70 + 8 * Math.sin(3 * theta + 1) + 5 * Math.sin(5 * theta + 2) + 2.5 * Math.sin(9 * theta + 0.5);
+}
+function cakeHeight(x, z) {
+  return 4
+    + 2.2 * Math.sin(x * 0.05 + 0.5) * Math.cos(z * 0.045)
+    + 1.2 * Math.sin(x * 0.11 - z * 0.07)
+    + 0.5 * Math.sin(z * 0.21 + x * 0.03)
+    + 5.5 * Math.exp(-((x - 28) ** 2 + (z + 22) ** 2) / 260)
+    + 4.5 * Math.exp(-((x + 32) ** 2 + (z - 26) ** 2) / 220);
+}
+function insideIsland(x, z, margin = 0) {
+  return Math.hypot(x, z) < islandRadius(Math.atan2(z, x)) - margin;
+}
+// Returns the floor height at (x, z): cake if on the island, the milk sea otherwise.
+function floorAt(x, z) { return insideIsland(x, z, 0.2) ? cakeHeight(x, z) : SEA - 0.7; }
+
+// ---------------------------------------------------------------- canvas textures
+function canvasTexture(w, h, draw, opts = {}) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new T.CanvasTexture(c);
+  if (!opts.data) t.colorSpace = T.SRGBColorSpace;
+  t.wrapS = t.wrapT = T.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+const SPRINKLE_COLORS = ['#ff5f9a', '#5fcfff', '#ffe066', '#8ff08f', '#c690ff', '#ffffff', '#ff9a4d'];
+
+const frostingTex = canvasTexture(512, 512, (g, w, h) => {
+  g.fillStyle = '#f1d9c4'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 260; i++) {           // soft swirls of frosting
+    const x = srnd(0, w), y = srnd(0, h), r = srnd(10, 50);
+    g.fillStyle = seeded() < 0.5 ? 'rgba(255,240,230,0.10)' : 'rgba(225,180,170,0.10)';
+    for (const [ox, oy] of [[0, 0], [w, 0], [-w, 0], [0, h], [0, -h]]) { g.beginPath(); g.arc(x + ox, y + oy, r, 0, 7); g.fill(); }
+  }
+  for (let i = 0; i < 700; i++) {           // sprinkles
+    const x = srnd(0, w), y = srnd(0, h), a = srnd(0, Math.PI);
+    g.save(); g.translate(x, y); g.rotate(a);
+    g.fillStyle = SPRINKLE_COLORS[Math.floor(srnd(0, SPRINKLE_COLORS.length))];
+    g.globalAlpha = 0.85; g.fillRect(-5, -1.3, 10, 2.6); g.restore();
+  }
+});
+const noiseBump = canvasTexture(256, 256, (g, w, h) => {
+  const img = g.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) { const v = 110 + seeded() * 90; img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255; }
+  g.putImageData(img, 0, 0);
+  g.filter = 'blur(1px)'; g.drawImage(g.canvas, 0, 0);
+}, { data: true });
+
+// Cake layers seen in the cliffs: frosting, sponge, cream, jam, sponge, chocolate, ...
+const layerTex = canvasTexture(256, 1024, (g, w, h) => {
+  const bands = [ // [fraction height, color, kind]
+    [0.07, '#fff7f0', 'frost'], [0.17, '#e9b86a', 'sponge'], [0.04, '#fff3df', 'cream'], [0.04, '#a8102f', 'jam'],
+    [0.16, '#e5b062', 'sponge'], [0.035, '#5a2c1b', 'cream'], [0.17, '#7b4a2c', 'sponge'], [0.035, '#ffeedd', 'cream'],
+    [0.035, '#c2183f', 'jam'], [0.27, '#e2ab5c', 'sponge'],
+  ];
+  let y = 0;
+  const wave = (x, k, a, ph) => Math.sin((x / w) * Math.PI * 2 * k + ph) * a;
+  bands.forEach(([frac, col, kind], bi) => {
+    const top = y, bot = y + frac * h;
+    g.fillStyle = col; g.beginPath(); g.moveTo(0, top + wave(0, 3, 3, bi));
+    for (let x = 0; x <= w; x += 4) g.lineTo(x, top + wave(x, 3, 3, bi) + wave(x, 7, 1.5, bi * 2));
+    g.lineTo(w, h); g.lineTo(0, h); g.closePath(); g.fill();
+    if (kind === 'sponge') {
+      for (let i = 0; i < frac * 2600; i++) {
+        const px = srnd(0, w), py = srnd(top + 4, bot), r = srnd(0.8, 3.2);
+        g.fillStyle = `rgba(80,40,10,${srnd(0.12, 0.35)})`; g.beginPath(); g.ellipse(px, py, r * 1.3, r, 0, 0, 7); g.fill();
+        g.fillStyle = 'rgba(255,240,200,0.12)'; g.beginPath(); g.arc(px + 1, py - 1, r * 0.6, 0, 7); g.fill();
+      }
+    }
+    if (kind === 'jam') {
+      g.fillStyle = 'rgba(255,140,160,0.35)'; g.fillRect(0, top + frac * h * 0.3, w, 2);
+    }
+    if (kind === 'frost') { // drips running down into the sponge
+      g.fillStyle = col;
+      for (let i = 0; i < 9; i++) {
+        const dx = (i + 0.3 + srnd(0, 0.4)) * (w / 9), len = srnd(10, 50);
+        g.beginPath(); g.moveTo(dx - 7, bot - 2); g.lineTo(dx - 5, bot + len - 6);
+        g.arc(dx, bot + len - 6, 5, Math.PI, 0, true); g.lineTo(dx + 7, bot - 2); g.fill();
+      }
+    }
+    y = bot;
+  });
+});
+layerTex.wrapT = T.ClampToEdgeWrapping;
+
+function stripeTexture(c1, c2, n = 4) {
+  return canvasTexture(128, 128, (g, w, h) => {
+    g.fillStyle = c1; g.fillRect(0, 0, w, h); g.fillStyle = c2;
+    const s = w / n;
+    for (let i = -n; i < n * 2; i++) {
+      g.beginPath(); g.moveTo(i * s, 0); g.lineTo(i * s + s / 2, 0); g.lineTo(i * s + s / 2 + h, h); g.lineTo(i * s + h, h); g.closePath(); g.fill();
+    }
+  });
+}
+function swirlTexture(colors, size = 256, k = 9) {
+  return canvasTexture(size, size, (g, w, h) => {
+    const img = g.createImageData(w, h);
+    const rgb = colors.map(c => new T.Color(c));
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const dx = (x - w / 2) / (w / 2), dy = (y - h / 2) / (h / 2), r = Math.hypot(dx, dy);
+      const a = Math.atan2(dy, dx);
+      const v = ((a / (Math.PI * 2)) * colors.length + r * k) % colors.length;
+      const c = rgb[(Math.floor(v) + colors.length) % colors.length];
+      const shade = 1 - r * 0.18;
+      const i = (y * w + x) * 4;
+      img.data[i] = c.r * 255 * shade; img.data[i + 1] = c.g * 255 * shade; img.data[i + 2] = c.b * 255 * shade; img.data[i + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+  });
+}
+const caneTex = stripeTexture('#ffffff', '#e0213f');
+const pinkStripeTex = stripeTexture('#fff2f7', '#ff7eb6', 3);
+const hammerSwirl = swirlTexture(['#ff4f9a', '#ffffff', '#ffb02e', '#ffffff', '#4fc3ff', '#ffffff'], 512, 7);
+const umbrellaTex = canvasTexture(256, 32, (g, w, h) => {
+  for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#ffffff' : '#ff6fae'; g.fillRect(i * w / 8, 0, w / 8 + 1, h); }
+});
+
+// ---------------------------------------------------------------- renderer & scene
+const canvas = $('game');
+const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = T.PCFSoftShadowMap;
+renderer.toneMapping = T.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+
+const scene = new T.Scene();
+const FOG_COLOR = new T.Color('#cdb3cf');
+scene.fog = new T.Fog(FOG_COLOR, 70, 290);
+scene.background = FOG_COLOR;
+
+const camera = new T.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 1500);
+camera.position.set(0, 60, 120);
+
+// Sky dome: a dusky, slightly strange lilac-to-peach gradient.
+{
+  const skyMat = new T.ShaderMaterial({
+    side: T.BackSide, depthWrite: false, fog: false,
+    uniforms: { top: { value: new T.Color('#6f5f9e') }, mid: { value: new T.Color('#c9a7c9') }, bottom: { value: new T.Color('#f4c9b8') } },
+    vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: 'uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; varying vec3 vP;' +
+      'void main(){ float h = vP.y; vec3 c = h > 0.08 ? mix(mid, top, smoothstep(0.08, 0.7, h)) : mix(bottom, mid, smoothstep(-0.1, 0.08, h));' +
+      'gl_FragColor = vec4(c, 1.0); }',
+  });
+  scene.add(new T.Mesh(new T.SphereGeometry(900, 32, 16), skyMat));
+  // A huge, hazy lollipop "moon" hanging in the sky. Weird on purpose.
+  const moon = new T.Mesh(new T.CircleGeometry(90, 64), new T.MeshBasicMaterial({ map: swirlTexture(['#ffd1e6', '#fff4fa', '#d6c4ff', '#fff4fa'], 256, 5), transparent: true, opacity: 0.55, fog: false, depthWrite: false }));
+  moon.position.set(-420, 260, -560); moon.lookAt(0, 0, 0); scene.add(moon);
+  const stick = new T.Mesh(new T.PlaneGeometry(8, 300), new T.MeshBasicMaterial({ color: '#fff6f0', transparent: true, opacity: 0.35, fog: false, depthWrite: false }));
+  stick.position.set(-400, 90, -540); stick.lookAt(0, 90, 0); scene.add(stick);
+}
+
+const hemi = new T.HemisphereLight('#e7d4ff', '#a36c5c', 0.95);
+scene.add(hemi);
+const sun = new T.DirectionalLight('#fff0dc', 2.3);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 200 });
+sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.03;
+scene.add(sun, sun.target);
+const SUN_OFFSET = new V3(45, 70, 30);
+
+// ---------------------------------------------------------------- island
+const obstacles = []; // {x, z, r}
+
+function buildIsland() {
+  const N = 70, S = 200;
+  // cake top
+  const pos = [], uv = [], idx = [];
+  for (let i = 0; i <= N; i++) for (let j = 0; j <= S; j++) {
+    const th = (j / S) * Math.PI * 2, r = islandRadius(th) * (i / N);
+    const x = Math.cos(th) * r, z = Math.sin(th) * r;
+    pos.push(x, cakeHeight(x, z), z); uv.push(x / 9, z / 9);
+  }
+  for (let i = 0; i < N; i++) for (let j = 0; j < S; j++) {
+    const a = i * (S + 1) + j, b = a + S + 1, c = a + 1, d = b + 1;
+    idx.push(a, c, b, c, d, b);
+  }
+  const top = new T.BufferGeometry();
+  top.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  top.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  top.setIndex(idx); top.computeVertexNormals();
+  const topMesh = new T.Mesh(top, new T.MeshStandardMaterial({ map: frostingTex, bumpMap: noiseBump, bumpScale: 1.2, roughness: 0.82, metalness: 0 }));
+  topMesh.receiveShadow = true;
+  scene.add(topMesh);
+
+  // cliffs: cut cake with visible layers
+  const K = 14; const wp = [], wuv = [], widx = [];
+  for (let k = 0; k <= K; k++) for (let j = 0; j <= S; j++) {
+    const th = (j / S) * Math.PI * 2, R = islandRadius(th);
+    const ex = Math.cos(th) * R, ez = Math.sin(th) * R;
+    const yTop = cakeHeight(ex, ez);
+    const t = k / K, y = lerp(yTop, CLIFF_BOTTOM, t);
+    const bulge = 1 + 0.035 * t + 0.006 * Math.sin(j * 1.7 + k * 2.3);
+    wp.push(Math.cos(th) * R * bulge, y, Math.sin(th) * R * bulge);
+    wuv.push((j / S) * 44, (y - CLIFF_BOTTOM) / 37);
+  }
+  for (let k = 0; k < K; k++) for (let j = 0; j < S; j++) {
+    const a = k * (S + 1) + j, b = a + S + 1, c = a + 1, d = b + 1;
+    widx.push(a, c, b, c, d, b);
+  }
+  const wall = new T.BufferGeometry();
+  wall.setAttribute('position', new T.Float32BufferAttribute(wp, 3));
+  wall.setAttribute('uv', new T.Float32BufferAttribute(wuv, 2));
+  wall.setIndex(widx); wall.computeVertexNormals();
+  const wallMesh = new T.Mesh(wall, new T.MeshStandardMaterial({ map: layerTex, bumpMap: noiseBump, bumpScale: 2, roughness: 0.75 }));
+  wallMesh.receiveShadow = true; wallMesh.castShadow = true;
+  scene.add(wallMesh);
+
+  // piped icing blobs along the rim
+  const rimCount = 340;
+  const blob = new T.InstancedMesh(new T.SphereGeometry(0.75, 14, 10), new T.MeshPhysicalMaterial({ color: '#fff3f6', roughness: 0.45, clearcoat: 0.5 }), rimCount);
+  const m = new T.Matrix4(), q = new T.Quaternion(), sc = new V3(), p = new V3();
+  for (let i = 0; i < rimCount; i++) {
+    const th = (i / rimCount) * Math.PI * 2, R = islandRadius(th) - 0.4;
+    const x = Math.cos(th) * R, z = Math.sin(th) * R;
+    p.set(x, cakeHeight(x, z) + 0.05, z); const s = 0.8 + 0.3 * Math.sin(i * 2.1);
+    sc.set(s, s * 0.7, s); m.compose(p, q, sc); blob.setMatrixAt(i, m);
+    if (i % 2) blob.setColorAt(i, new T.Color('#ffc4dc')); else blob.setColorAt(i, new T.Color('#fff6f2'));
+  }
+  blob.castShadow = true; blob.receiveShadow = true;
+  scene.add(blob);
+
+  // strawberry-milk sea
+  const sea = new T.Mesh(new T.CircleGeometry(1000, 64), new T.MeshStandardMaterial({ color: '#eeb3c4', roughness: 0.28, metalness: 0.05, bumpMap: noiseBump, bumpScale: 0.6 }));
+  sea.rotation.x = -Math.PI / 2; sea.position.y = SEA; sea.receiveShadow = true;
+  sea.material.bumpMap = noiseBump.clone(); sea.material.bumpMap.repeat.set(60, 60);
+  scene.add(sea);
+  return sea;
+}
+const seaMesh = buildIsland();
+
+// Cotton candy trees
+const fluffMats = ['#ffb8d9', '#b9d8ff', '#e2c4ff', '#ffd0e8'].map(c =>
+  new T.MeshStandardMaterial({ color: c, roughness: 1, bumpMap: noiseBump, bumpScale: 3, emissive: c, emissiveIntensity: 0.12 }));
+const stickMat = new T.MeshStandardMaterial({ color: '#f4eee4', roughness: 0.6 });
+const fluffGeo = new T.IcosahedronGeometry(1, 3);
+const trees = [];
+function makeTree(x, z, s) {
+  const g = new T.Group();
+  const trunkH = 4.2 * s;
+  const trunk = new T.Mesh(new T.CylinderGeometry(0.16 * s, 0.24 * s, trunkH, 10), stickMat);
+  trunk.position.y = trunkH / 2; g.add(trunk);
+  const mat = fluffMats[Math.floor(srnd(0, fluffMats.length))];
+  const crown = new T.Group(); crown.position.y = trunkH + 0.6 * s; g.add(crown);
+  const puffs = 6 + Math.floor(srnd(0, 4));
+  for (let i = 0; i < puffs; i++) {
+    const p = new T.Mesh(fluffGeo, mat); const r = srnd(1.1, 2.0) * s;
+    p.scale.setScalar(r);
+    p.position.set(srnd(-1.4, 1.4) * s, srnd(-0.3, 1.6) * s, srnd(-1.4, 1.4) * s);
+    crown.add(p);
+  }
+  g.position.set(x, cakeHeight(x, z) - 0.2, z);
+  g.rotation.set(srnd(-0.08, 0.08), srnd(0, 6), srnd(-0.08, 0.08));
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  scene.add(g); trees.push(g);
+  obstacles.push({ x, z, r: 0.55 * s + 0.2 });
+}
+const SPAWN = { x: 0, z: -6 };
+const HAMMER_SPOT = { x: 5, z: 6 };
+for (let i = 0, tries = 0; i < 46 && tries < 2000; tries++) {
+  const th = srnd(0, Math.PI * 2), r = Math.sqrt(srnd(0.02, 1)) * (islandRadius(th) - 7);
+  const x = Math.cos(th) * r, z = Math.sin(th) * r;
+  if (Math.hypot(x - SPAWN.x, z - SPAWN.z) < 9 || Math.hypot(x - HAMMER_SPOT.x, z - HAMMER_SPOT.z) < 6) continue;
+  if (obstacles.some(o => Math.hypot(o.x - x, o.z - z) < 6)) continue;
+  makeTree(x, z, srnd(0.85, 1.35)); i++;
+}
+
+// Rock candy crystals and gumdrops
+const crystalMats = ['#c9a6ff', '#9fe6ff', '#ffc27a', '#ff9fd0'].map(c =>
+  new T.MeshPhysicalMaterial({ color: c, roughness: 0.08, clearcoat: 1, transparent: true, opacity: 0.86, emissive: c, emissiveIntensity: 0.18 }));
+for (let i = 0, tries = 0; i < 12 && tries < 800; tries++) {
+  const th = srnd(0, Math.PI * 2), r = Math.sqrt(srnd(0.05, 1)) * (islandRadius(th) - 8);
+  const x = Math.cos(th) * r, z = Math.sin(th) * r;
+  if (Math.hypot(x - SPAWN.x, z - SPAWN.z) < 10 || obstacles.some(o => Math.hypot(o.x - x, o.z - z) < 7)) continue;
+  const g = new T.Group(); const mat = crystalMats[i % crystalMats.length];
+  for (let k = 0; k < 5; k++) {
+    const c = new T.Mesh(new T.OctahedronGeometry(1, 0), mat);
+    c.scale.set(srnd(0.5, 0.9), srnd(1.8, 4), srnd(0.5, 0.9));
+    c.position.set(srnd(-0.9, 0.9), 0.8, srnd(-0.9, 0.9));
+    c.rotation.set(srnd(-0.4, 0.4), srnd(0, 3), srnd(-0.4, 0.4));
+    c.castShadow = true; g.add(c);
+  }
+  g.position.set(x, cakeHeight(x, z) - 0.3, z); scene.add(g);
+  obstacles.push({ x, z, r: 1.6 }); i++;
+}
+const gumdropGeo = new T.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+['#ff4f7a', '#ffd23f', '#5fe08a', '#5fb8ff', '#b77cff', '#ff8a3d'].forEach((c, i) => {
+  for (let n = 0; n < 2; n++) {
+    let x, z, ok = false;
+    for (let t = 0; t < 200 && !ok; t++) {
+      const th = srnd(0, Math.PI * 2), r = Math.sqrt(srnd(0.05, 1)) * (islandRadius(th) - 6);
+      x = Math.cos(th) * r; z = Math.sin(th) * r;
+      ok = Math.hypot(x - SPAWN.x, z - SPAWN.z) > 10 && !obstacles.some(o => Math.hypot(o.x - x, o.z - z) < 6);
+    }
+    if (!ok) continue;
+    const s = srnd(1.4, 2.4);
+    const g = new T.Mesh(gumdropGeo, new T.MeshPhysicalMaterial({ color: c, roughness: 0.55, bumpMap: noiseBump, bumpScale: 4, clearcoat: 0.3, transparent: true, opacity: 0.93 }));
+    g.scale.set(s, s * 1.2, s); g.position.set(x, cakeHeight(x, z) - 0.2, z);
+    g.castShadow = true; g.receiveShadow = true; scene.add(g);
+    obstacles.push({ x, z, r: s * 0.95 });
+  }
+});
+
+// Floating sugar dust for atmosphere
+const dustCount = 900;
+const dustGeo = new T.BufferGeometry();
+const dustPos = new Float32Array(dustCount * 3);
+for (let i = 0; i < dustCount; i++) { dustPos[i * 3] = rnd(-90, 90); dustPos[i * 3 + 1] = rnd(-10, 40); dustPos[i * 3 + 2] = rnd(-90, 90); }
+dustGeo.setAttribute('position', new T.BufferAttribute(dustPos, 3));
+const dust = new T.Points(dustGeo, new T.PointsMaterial({ color: '#fff6fb', size: 0.18, transparent: true, opacity: 0.7, depthWrite: false }));
+scene.add(dust);
+
+// ---------------------------------------------------------------- weapons (meshes)
+function candyMat(opts) { return new T.MeshPhysicalMaterial(Object.assign({ roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.15 }, opts)); }
+
+function makeCaneMesh(length = 2.3, hook = 0.32, thick = 0.065) {
+  const pts = [];
+  for (let i = 0; i <= 10; i++) pts.push(new V3(0, -0.25 + (length + 0.25) * (i / 10), 0));
+  for (let i = 1; i <= 14; i++) { const a = Math.PI - (i / 14) * (Math.PI + 0.5); pts.push(new V3(hook + Math.cos(a) * hook, length + Math.sin(a) * hook, 0)); }
+  const geo = new T.TubeGeometry(new T.CatmullRomCurve3(pts), 90, thick, 10, false);
+  const tex = caneTex.clone(); tex.repeat.set(16 * length / 2.3, 1);
+  const m = new T.Mesh(geo, candyMat({ map: tex }));
+  m.castShadow = true;
+  return m;
+}
+function makeHammerMesh() {
+  const g = new T.Group();
+  const stick = new T.Mesh(new T.CylinderGeometry(0.07, 0.08, 2.5, 12), candyMat({ color: '#fbf7f0', roughness: 0.5, clearcoat: 0.3 }));
+  stick.position.y = 1.0; g.add(stick);
+  const capMat = candyMat({ map: hammerSwirl });
+  const sideMat = candyMat({ map: pinkStripeTex });
+  const head = new T.Mesh(new T.CylinderGeometry(0.88, 0.88, 0.52, 48), [sideMat, capMat, capMat]);
+  head.rotation.x = Math.PI / 2; head.position.y = 2.75; g.add(head);
+  const bowMat = candyMat({ color: '#ff5fa2', roughness: 0.4 });
+  for (const s of [-1, 1]) {
+    const bow = new T.Mesh(new T.ConeGeometry(0.16, 0.38, 10), bowMat);
+    bow.rotation.z = s * Math.PI / 2; bow.position.set(s * 0.2, 1.85, 0); g.add(bow);
+  }
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+function makeLollipopMesh(colors) {
+  const g = new T.Group();
+  const stick = new T.Mesh(new T.CylinderGeometry(0.04, 0.045, 1.4, 8), candyMat({ color: '#fbf7f0', roughness: 0.5 }));
+  stick.position.y = 0.5; g.add(stick);
+  const cap = candyMat({ map: swirlTexture(colors, 128, 6) });
+  const head = new T.Mesh(new T.CylinderGeometry(0.42, 0.42, 0.22, 32), [candyMat({ color: colors[0] }), cap, cap]);
+  head.rotation.x = Math.PI / 2; head.position.y = 1.3; g.add(head);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+
+// ---------------------------------------------------------------- characters
+function addArmRig(body, shoulder, armMat, handMat, armLen = 0.55) {
+  const pivot = new T.Group(); pivot.position.copy(shoulder); body.add(pivot);
+  const arm = new T.Mesh(new T.CylinderGeometry(0.065, 0.075, armLen, 8), armMat); arm.position.y = -armLen / 2; pivot.add(arm);
+  const hand = new T.Mesh(new T.SphereGeometry(0.09, 10, 8), handMat); hand.position.y = -armLen - 0.02; pivot.add(hand);
+  const holder = new T.Group(); holder.position.y = -armLen - 0.02; holder.rotation.x = Math.PI / 2; pivot.add(holder);
+  return { pivot, holder };
+}
+
+// A shepherdess-style girl. Used for Pip (pink) and the Candy Cane Girl (red and white).
+function makeGirl(p) {
+  const root = new T.Group(), body = new T.Group(); root.add(body);
+  const mats = [];
+  const M = (o) => { const m = new T.MeshStandardMaterial(Object.assign({ roughness: 0.65 }, o)); mats.push(m); return m; };
+  const dressMat = M(p.dressMap ? { map: p.dressMap } : { color: p.dress });
+  const skin = M({ color: p.skin, roughness: 0.55 });
+  const hairM = M({ color: p.hair, roughness: 0.5 });
+  const accent = M({ color: p.accent });
+  const white = M({ color: '#fffaf6' });
+  const dark = new T.MeshStandardMaterial({ color: '#2a1630', roughness: 0.3 });
+
+  const prof = [[0.01, 0.06], [0.64, 0.06], [0.67, 0.16], [0.6, 0.45], [0.46, 0.76], [0.31, 1.04], [0.24, 1.2], [0.01, 1.2]].map(([x, y]) => new T.Vector2(x, y));
+  const dress = new T.Mesh(new T.LatheGeometry(prof, 32), dressMat); body.add(dress);
+  const hem = new T.Mesh(new T.TorusGeometry(0.64, 0.06, 8, 40), white); hem.rotation.x = Math.PI / 2; hem.position.y = 0.1; body.add(hem);
+  const torso = new T.Mesh(new T.CylinderGeometry(0.2, 0.25, 0.42, 16), dressMat); torso.position.y = 1.38; body.add(torso);
+  const collar = new T.Mesh(new T.TorusGeometry(0.17, 0.05, 8, 20), white); collar.rotation.x = Math.PI / 2; collar.position.y = 1.58; body.add(collar);
+  for (const s of [-1, 1]) {
+    const sleeve = new T.Mesh(new T.SphereGeometry(0.14, 12, 10), dressMat); sleeve.position.set(s * 0.27, 1.52, 0); body.add(sleeve);
+    const foot = new T.Mesh(new T.SphereGeometry(0.11, 10, 8), accent); foot.scale.set(1, 0.6, 1.5); foot.position.set(s * 0.16, 0.05, 0.12); root.add(foot);
+  }
+  const head = new T.Mesh(new T.SphereGeometry(0.3, 24, 18), skin); head.position.y = 1.86; head.scale.set(1, 1.04, 1); body.add(head);
+  const hair = new T.Mesh(new T.SphereGeometry(0.325, 24, 18), hairM); hair.position.set(0, 1.92, -0.07); body.add(hair);
+  for (const s of [-1, 1]) {
+    for (let k = 0; k < 3; k++) { const c = new T.Mesh(new T.SphereGeometry(0.095, 10, 8), hairM); c.position.set(s * (0.3 - k * 0.02), 1.78 - k * 0.13, -0.06 - k * 0.02); body.add(c); }
+    const eye = new T.Mesh(new T.SphereGeometry(0.048, 10, 8), dark); eye.position.set(s * 0.1, 1.88, 0.27); eye.scale.set(1, 1.3, 0.6); body.add(eye);
+    const shine = new T.Mesh(new T.SphereGeometry(0.014, 6, 4), new T.MeshBasicMaterial({ color: '#ffffff' })); shine.position.set(s * 0.1 + 0.015, 1.9, 0.3); body.add(shine);
+    const cheek = new T.Mesh(new T.SphereGeometry(0.05, 10, 8), M({ color: '#ff9ab8', roughness: 0.8 })); cheek.position.set(s * 0.17, 1.79, 0.23); cheek.scale.set(1, 0.6, 0.4); body.add(cheek);
+  }
+  const smile = new T.Mesh(new T.TorusGeometry(0.05, 0.012, 6, 12, Math.PI), dark); smile.rotation.z = Math.PI; smile.position.set(0, 1.77, 0.29); body.add(smile);
+  if (p.bonnet) {
+    const brim = new T.Mesh(new T.CylinderGeometry(0.5, 0.52, 0.03, 32), M({ color: p.bonnet })); brim.position.set(0, 2.08, -0.03); brim.rotation.x = -0.35; body.add(brim);
+    const crown = new T.Mesh(new T.SphereGeometry(0.3, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), M({ color: p.bonnet })); crown.position.set(0, 2.06, -0.06); crown.rotation.x = -0.35; body.add(crown);
+    const band = new T.Mesh(new T.TorusGeometry(0.29, 0.035, 8, 24), accent); band.position.set(0, 2.1, -0.06); band.rotation.x = Math.PI / 2 - 0.35; body.add(band);
+    for (const s of [-1, 1]) { const bow = new T.Mesh(new T.ConeGeometry(0.08, 0.2, 8), accent); bow.rotation.z = s * Math.PI / 2; bow.position.set(s * 0.12, 2.2, -0.33); body.add(bow); }
+  } else {
+    const bowMat = M({ color: p.accent });
+    for (const s of [-1, 1]) { const bow = new T.Mesh(new T.ConeGeometry(0.1, 0.24, 8), bowMat); bow.rotation.z = s * Math.PI / 2; bow.position.set(s * 0.14, 2.22, -0.05); body.add(bow); }
+  }
+  const leftArm = new T.Group(); leftArm.position.set(-0.28, 1.5, 0); leftArm.rotation.z = -0.25; body.add(leftArm);
+  const la = new T.Mesh(new T.CylinderGeometry(0.065, 0.075, 0.55, 8), skin); la.position.y = -0.27; leftArm.add(la);
+  const rig = addArmRig(body, new V3(0.28, 1.5, 0), skin, skin);
+  root.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
+  return { root, body, arm: rig.pivot, holder: rig.holder, mats, headY: 2.3 };
+}
+
+function makeGummy(def) {
+  const root = new T.Group(), body = new T.Group(); root.add(body);
+  const mat = new T.MeshPhysicalMaterial(def.soft
+    ? { color: def.color, roughness: 0.95, bumpMap: noiseBump, bumpScale: 2 }
+    : { color: def.color, roughness: 0.18, clearcoat: 1, transparent: true, opacity: 0.88, emissive: def.color, emissiveIntensity: 0.06 });
+  const mats = [mat];
+  const torso = new T.Mesh(new T.CapsuleGeometry(0.44, 0.55, 8, 18), mat); torso.position.y = 0.78; torso.scale.set(1, 1, 0.9); body.add(torso);
+  const head = new T.Mesh(new T.SphereGeometry(0.38, 22, 16), mat); head.position.y = 1.72; body.add(head);
+  const white = new T.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3 });
+  const dark = new T.MeshStandardMaterial({ color: '#1d0f20', roughness: 0.3 });
+  for (const s of [-1, 1]) {
+    const ear = new T.Mesh(new T.SphereGeometry(0.13, 12, 10), mat); ear.position.set(s * 0.26, 2.02, -0.02); body.add(ear);
+    const eye = new T.Mesh(new T.SphereGeometry(0.08, 12, 10), white); eye.position.set(s * 0.13, 1.78, 0.32); body.add(eye);
+    const pupil = new T.Mesh(new T.SphereGeometry(0.04, 8, 6), dark); pupil.position.set(s * 0.13, 1.78, 0.39); body.add(pupil);
+    const foot = new T.Mesh(new T.SphereGeometry(0.17, 12, 10), mat); foot.scale.set(1, 0.6, 1.3); foot.position.set(s * 0.2, 0.08, 0.06); root.add(foot);
+  }
+  const smile = new T.Mesh(new T.TorusGeometry(0.09, 0.016, 6, 12, Math.PI), dark); smile.rotation.z = Math.PI; smile.position.set(0, 1.62, 0.35); body.add(smile);
+  const leftArm = new T.Mesh(new T.CapsuleGeometry(0.1, 0.35, 4, 8), mat); leftArm.position.set(-0.5, 1.05, 0); leftArm.rotation.z = -0.4; body.add(leftArm);
+  const rig = addArmRig(body, new V3(0.46, 1.3, 0), mat, mat, 0.45);
+  root.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return { root, body, arm: rig.pivot, holder: rig.holder, mats, headY: 2.35 };
+}
+
+function makeUmbrella(colorTex) {
+  const g = new T.Group();
+  const canopyTex = (colorTex || umbrellaTex).clone(); canopyTex.repeat.set(1, 1);
+  const canopy = new T.Mesh(new T.ConeGeometry(1.6, 0.8, 8, 1, true), new T.MeshStandardMaterial({ map: canopyTex, side: T.DoubleSide, roughness: 0.6 }));
+  canopy.position.y = 3.6; g.add(canopy);
+  const pole = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 1.8, 6), stickMat); pole.position.y = 2.8; g.add(pole);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+
+function makeNameTag(name) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 80;
+  const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace;
+  const sprite = new T.Sprite(new T.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
+  sprite.scale.set(2.6, 0.8, 1);
+  const draw = (frac, hp) => {
+    const g = c.getContext('2d'); g.clearRect(0, 0, 256, 80);
+    g.font = 'bold 24px Trebuchet MS, sans-serif'; g.textAlign = 'center';
+    g.lineWidth = 5; g.strokeStyle = 'rgba(50,10,50,0.85)'; g.strokeText(name, 128, 26);
+    g.fillStyle = '#fff'; g.fillText(name, 128, 26);
+    g.fillStyle = 'rgba(40,10,40,0.75)'; roundRect(g, 18, 38, 220, 22, 11); g.fill();
+    const grad = g.createLinearGradient(20, 0, 236, 0); grad.addColorStop(0, '#ff6aa8'); grad.addColorStop(1, '#8fe3ff');
+    g.fillStyle = grad; roundRect(g, 20, 40, Math.max(0, 216 * frac), 18, 9); g.fill();
+    g.font = 'bold 15px Trebuchet MS, sans-serif'; g.fillStyle = '#fff'; g.fillText(fmt(hp), 128, 55);
+    tex.needsUpdate = true;
+  };
+  return { sprite, draw };
+}
+function roundRect(g, x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+
+// ---------------------------------------------------------------- particles & effects
+const sprinkleGeo = new T.BoxGeometry(0.07, 0.07, 0.24);
+const sprinkleMats = SPRINKLE_COLORS.map(c => new T.MeshStandardMaterial({ color: c, roughness: 0.4, emissive: c, emissiveIntensity: 0.25 }));
+const particles = [];
+for (let i = 0; i < 420; i++) {
+  const m = new T.Mesh(sprinkleGeo, sprinkleMats[i % sprinkleMats.length]); m.visible = false; scene.add(m);
+  particles.push({ m, v: new V3(), life: 0, spin: new V3() });
+}
+let pIdx = 0;
+function sprinkleBurst(pos, n = 30, power = 7) {
+  for (let i = 0; i < n; i++) {
+    const p = particles[pIdx++ % particles.length];
+    p.m.position.copy(pos); p.m.visible = true; p.m.scale.setScalar(1);
+    p.v.set(rnd(-1, 1), rnd(0.4, 1.4), rnd(-1, 1)).normalize().multiplyScalar(rnd(0.4, 1) * power);
+    p.spin.set(rnd(-12, 12), rnd(-12, 12), rnd(-12, 12));
+    p.life = rnd(0.8, 1.5);
+  }
+}
+const puffs = [];
+for (let i = 0; i < 24; i++) {
+  const m = new T.Mesh(fluffGeo, new T.MeshStandardMaterial({ color: '#fff', roughness: 1, transparent: true, opacity: 0, depthWrite: false }));
+  m.visible = false; scene.add(m); puffs.push({ m, life: 0, max: 1, v: new V3() });
+}
+let puffIdx = 0;
+function puffCloud(pos, color = '#ffe3f0', n = 8, size = 0.8) {
+  for (let i = 0; i < n; i++) {
+    const p = puffs[puffIdx++ % puffs.length];
+    p.m.material.color.set(color); p.m.position.copy(pos).add(new V3(rnd(-0.6, 0.6), rnd(0, 1.2), rnd(-0.6, 0.6)));
+    p.v.set(rnd(-1, 1), rnd(0.5, 2), rnd(-1, 1)); p.m.visible = true; p.life = p.max = rnd(0.6, 1.1); p.size = size * rnd(0.6, 1.2);
+  }
+}
+const rings = [];
+for (let i = 0; i < 6; i++) {
+  const m = new T.Mesh(new T.RingGeometry(0.7, 1, 48), new T.MeshBasicMaterial({ color: '#ffd1ea', transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.visible = false; scene.add(m); rings.push({ m, life: 0 });
+}
+let ringIdx = 0;
+function shockwave(pos) { const r = rings[ringIdx++ % rings.length]; r.m.position.copy(pos); r.m.position.y += 0.15; r.life = 0.5; r.m.visible = true; }
+
+function updateEffects(dt) {
+  for (const p of particles) {
+    if (p.life <= 0) continue;
+    p.life -= dt; p.v.y -= 18 * dt; p.m.position.addScaledVector(p.v, dt);
+    const f = floorAt(p.m.position.x, p.m.position.z);
+    if (p.m.position.y < f + 0.05) { p.m.position.y = f + 0.05; p.v.multiplyScalar(0.3); p.spin.multiplyScalar(0.5); }
+    p.m.rotation.x += p.spin.x * dt; p.m.rotation.y += p.spin.y * dt; p.m.rotation.z += p.spin.z * dt;
+    if (p.life < 0.3) p.m.scale.setScalar(Math.max(0.01, p.life / 0.3));
+    if (p.life <= 0) p.m.visible = false;
+  }
+  for (const p of puffs) {
+    if (p.life <= 0) continue;
+    p.life -= dt; const t = 1 - p.life / p.max;
+    p.m.position.addScaledVector(p.v, dt); p.m.scale.setScalar(p.size * (0.5 + t * 1.3));
+    p.m.material.opacity = 0.85 * (1 - t);
+    if (p.life <= 0) p.m.visible = false;
+  }
+  for (const r of rings) {
+    if (r.life <= 0) continue;
+    r.life -= dt; const t = 1 - r.life / 0.5;
+    r.m.scale.setScalar(1 + t * 6); r.m.material.opacity = 0.8 * (1 - t);
+    if (r.life <= 0) r.m.visible = false;
+  }
+  // drifting sugar dust
+  const arr = dust.geometry.attributes.position.array;
+  for (let i = 0; i < dustCount; i++) {
+    arr[i * 3] += Math.sin(clock.elapsedTime * 0.3 + i) * dt * 0.4;
+    arr[i * 3 + 1] += dt * 0.25;
+    if (arr[i * 3 + 1] > 40) arr[i * 3 + 1] = -10;
+  }
+  dust.geometry.attributes.position.needsUpdate = true;
+}
+
+// Floating damage numbers
+const dmgLayer = document.body;
+const floaters = [];
+function floatText(text, worldPos, cls = '') {
+  const el = document.createElement('div'); el.className = 'dmg ' + cls; el.textContent = text; dmgLayer.appendChild(el);
+  floaters.push({ el, pos: worldPos.clone(), life: 0.9, vx: rnd(-0.6, 0.6) });
+}
+const tmpV = new V3();
+function updateFloaters(dt) {
+  for (let i = floaters.length - 1; i >= 0; i--) {
+    const f = floaters[i]; f.life -= dt; f.pos.y += dt * 1.6; f.pos.x += f.vx * dt;
+    tmpV.copy(f.pos).project(camera);
+    if (f.life <= 0 || tmpV.z > 1) { f.el.remove(); floaters.splice(i, 1); continue; }
+    f.el.style.left = ((tmpV.x + 1) / 2 * window.innerWidth) + 'px';
+    f.el.style.top = ((1 - tmpV.y) / 2 * window.innerHeight) + 'px';
+    f.el.style.opacity = Math.min(1, f.life * 2.5);
+  }
+}
+
+// ---------------------------------------------------------------- sound (tiny synth)
+let actx = null, muted = false;
+function initAudio() {
+  if (actx) { if (actx.state === 'suspended') actx.resume(); return; }
+  try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { actx = null; }
+}
+function tone(f0, f1, dur, type = 'sine', vol = 0.2, delay = 0) {
+  if (!actx || muted) return;
+  const t = actx.currentTime + delay, o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+const sfx = {
+  swing: () => tone(500, 160, 0.16, 'triangle', 0.05),
+  bonk: () => { tone(330, 110, 0.14, 'sine', 0.25); tone(900, 500, 0.06, 'square', 0.04); },
+  thud: () => { tone(140, 40, 0.35, 'sine', 0.4); tone(600, 200, 0.12, 'triangle', 0.1); },
+  hurt: () => tone(420, 260, 0.15, 'triangle', 0.12),
+  pop: () => { tone(500, 1500, 0.12, 'sine', 0.25); tone(1500, 2400, 0.08, 'sine', 0.1, 0.08); },
+  candy: () => { tone(1046, 1046, 0.07, 'triangle', 0.08); tone(1568, 1568, 0.1, 'triangle', 0.08, 0.06); },
+  splash: () => { tone(300, 80, 0.4, 'sawtooth', 0.05); tone(200, 60, 0.4, 'sine', 0.2); },
+  pickup: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, f, 0.14, 'triangle', 0.12, i * 0.08)),
+  win: () => [523, 659, 784, 1046, 784, 1046, 1318].forEach((f, i) => tone(f, f, 0.2, 'triangle', 0.14, i * 0.12)),
+  lose: () => [523, 440, 349, 262].forEach((f, i) => tone(f, f * 0.98, 0.25, 'triangle', 0.12, i * 0.16)),
+};
+
+// ---------------------------------------------------------------- entities
+let entities = [], player = null;
+let state = 'title';
+let matchTime = 0, kills = 0, coinsThisMatch = 0, placeShown = 0;
+let camYaw = Math.PI, camPitch = 0.25, shake = 0;
+let zone = { r: 100, from: 100, to: 100, t0: 0, t1: 0, phase: 0 };
+
+function makeEntity(opts) {
+  const e = Object.assign({
+    pos: new V3(), vel: new V3(), yaw: 0, alive: true, radius: 0.55, onGround: false,
+    dropping: true, weapon: 'crook', swingT: -1, hitDone: true, cd: 0, inMilk: 0, flash: 0, squash: 0,
+    stormTick: 0, think: 0, target: null, wander: null, kills: 0,
+  }, opts);
+  e.hp = e.maxHp;
+  scene.add(e.rig.root);
+  e.umbrella = makeUmbrella(e.umbrellaTex); e.rig.root.add(e.umbrella);
+  return e;
+}
+
+function createPlayer() {
+  const rig = makeGirl({ dress: '#ff9cc6', skin: '#ffd9c4', hair: '#f7d27a', accent: '#ff5fa2', bonnet: '#ffe0ee' });
+  const crook = makeCaneMesh(2.3, 0.32, 0.065); rig.holder.add(crook);
+  const hammer = makeHammerMesh(); hammer.visible = false; rig.holder.add(hammer);
+  const p = makeEntity({ name: PLAYER_NAME, maxHp: PLAYER_HP, isPlayer: true, rig, weapons: { crook, hammer }, hasHammer: false });
+  p.pos.set(SPAWN.x, 58, SPAWN.z);
+  return p;
+}
+
+function createBot(def, i) {
+  let rig, weaponMesh;
+  if (def.kind === 'girl') {
+    rig = makeGirl({ dressMap: stripeTexture('#ffffff', '#d8203c', 3), skin: '#f6c7a8', hair: '#5a2e1c', accent: '#d8203c', bonnet: null });
+    weaponMesh = makeCaneMesh(1.5, 0.25, 0.07);
+  } else {
+    rig = makeGummy(def);
+    const c = '#' + new T.Color(def.color).getHexString();
+    weaponMesh = makeLollipopMesh([c, '#ffffff', ['#ffe066', '#5fcfff', '#ff5f9a'][i % 3], '#ffffff']);
+  }
+  rig.holder.add(weaponMesh);
+  const tag = makeNameTag(def.name);
+  tag.sprite.position.y = rig.headY + 0.35; rig.root.add(tag.sprite);
+  const b = makeEntity({
+    name: def.name, maxHp: def.hp, isPlayer: false, rig, tag,
+    botDmg: Math.round(rnd(90, 140) / 10) * 10, botCd: rnd(1.6, 2.2), speed: rnd(5.2, 6.2),
+    umbrellaTex: stripeTexture('#ffffff', '#' + new T.Color(def.color).getHexString(), 2),
+  });
+  tag.draw(1, b.hp);
+  const th = (i / RIVALS.length) * Math.PI * 2 + rnd(-0.3, 0.3);
+  const lr = rnd(0.35, 0.75) * islandRadius(th);
+  b.landing = new V3(Math.cos(th) * lr, 0, Math.sin(th) * lr);
+  b.pos.set(b.landing.x * 0.6 + rnd(-8, 8), rnd(52, 66), b.landing.z * 0.6 + rnd(-8, 8));
+  return b;
+}
+
+function weaponDef(e) { return e.isPlayer ? WEAPONS[e.weapon] : WEAPONS.bot; }
+
+function startSwing(e) {
+  const w = weaponDef(e);
+  if (e.swingT >= 0 || e.cd > 0 || e.dropping || !e.alive) return;
+  e.swingT = 0; e.hitDone = false; e.cd = e.isPlayer ? w.cd : e.botCd;
+  if (e.isPlayer) sfx.swing();
+}
+
+function armAngle(t, w) {
+  const idle = -0.5, up = -2.8, down = 0.25;
+  if (t < w.wind) return lerp(idle, up, ease(t / w.wind));
+  if (t < w.strike) return lerp(up, down, (t - w.wind) / (w.strike - w.wind));
+  return lerp(down, idle, ease((t - w.strike) / (1 - w.strike)));
+}
+
+function forwardOf(yaw) { return new V3(Math.sin(yaw), 0, Math.cos(yaw)); }
+
+function doHit(e) {
+  const w = weaponDef(e);
+  const fwd = forwardOf(e.yaw);
+  const hits = [];
+  for (const o of entities) {
+    if (o === e || !o.alive || o.dropping) continue;
+    const d = new V3(o.pos.x - e.pos.x, 0, o.pos.z - e.pos.z);
+    const dist = d.length();
+    if (dist > w.range + o.radius || Math.abs(o.pos.y - e.pos.y) > 2.5) continue;
+    if (dist > 0.6 && d.normalize().dot(fwd) < 0.35) continue;
+    hits.push({ o, dist });
+  }
+  hits.sort((a, b) => a.dist - b.dist);
+  const list = w.multi ? hits : hits.slice(0, 1);
+  const impact = e.pos.clone().addScaledVector(fwd, e.weapon === 'hammer' && e.isPlayer ? 3.0 : 1.8);
+  impact.y = floorAt(impact.x, impact.z) + 0.3;
+  for (const { o } of list) {
+    const dmg = e.isPlayer ? Math.round(w.dmg * rnd(0.9, 1.1) / 10) * 10 : e.botDmg;
+    const dir = new V3(o.pos.x - e.pos.x, 0, o.pos.z - e.pos.z).normalize();
+    o.vel.addScaledVector(dir, w.knock); o.vel.y += w.knock * 0.35; o.onGround = false;
+    damage(o, dmg, e);
+  }
+  if (e.isPlayer && e.weapon === 'hammer') {
+    shake = 0.6; sfx.thud(); shockwave(impact); sprinkleBurst(impact, 24, 8); puffCloud(impact, '#f6dcc6', 5, 0.7);
+  } else if (list.length) {
+    sprinkleBurst(list[0].o.pos.clone().add(new V3(0, 1.3, 0)), 12, 5);
+    if (e.isPlayer || list[0].o.isPlayer) sfx.bonk();
+  }
+}
+
+function damage(o, amount, from) {
+  if (!o.alive) return;
+  o.hp = Math.max(0, o.hp - amount);
+  o.flash = 0.15; o.squash = 1;
+  const head = o.pos.clone(); head.y += o.rig.headY;
+  if (o.isPlayer) { floatText('-' + fmt(amount), head, 'me'); sfx.hurt(); $('hurt').style.opacity = 1; setTimeout(() => { $('hurt').style.opacity = 0; }, 140); }
+  else if (from && from.isPlayer) floatText(fmt(amount), head, amount >= 600 ? 'big' : '');
+  if (o.tag) o.tag.draw(o.hp / o.maxHp, o.hp);
+  if (o.hp <= 0) popEntity(o, from);
+}
+
+function popEntity(o, from) {
+  o.alive = false;
+  const center = o.pos.clone(); center.y += 1.2;
+  sprinkleBurst(center, 70, 9); puffCloud(center, o.isPlayer ? '#ffd0e6' : '#fff0f7', 10, 1.0); sfx.pop();
+  o.rig.root.visible = false;
+  if (from) from.kills++;
+  const n = 3 + Math.floor(rnd(0, 3));
+  for (let i = 0; i < n; i++) spawnCandy(o.pos.x, o.pos.z, 10, true);
+  const left = entities.filter(e => e.alive).length;
+  if (o.isPlayer) {
+    feed(from ? `${from.name} popped you!` : 'You got popped!');
+    placeShown = left + 1;
+    endMatch(false);
+  } else {
+    if (from && from.isPlayer) { kills++; addCoins(50, center); feed(`You popped ${o.name}! +50 coins`); }
+    else if (from) feed(`${from.name} popped ${o.name}`);
+    else feed(`${o.name} got lost in the Sugar Storm`);
+    if (player.alive && left === 1) endMatch(true);
+  }
+}
+
+// ---------------------------------------------------------------- physics
+function physics(e, desired, dt) {
+  const accel = e.onGround ? 12 : (e.dropping ? 2.5 : 3);
+  const k = Math.min(1, dt * accel);
+  e.vel.x += (desired.x - e.vel.x) * k;
+  e.vel.z += (desired.z - e.vel.z) * k;
+
+  // horizontal movement with cliff blocking
+  const nx = e.pos.x + e.vel.x * dt, nz = e.pos.z + e.vel.z * dt;
+  const blocked = (x, z) => floorAt(x, z) > e.pos.y + 1.1;
+  if (!blocked(nx, nz)) { e.pos.x = nx; e.pos.z = nz; }
+  else if (!blocked(nx, e.pos.z)) { e.pos.x = nx; e.vel.z = 0; }
+  else if (!blocked(e.pos.x, nz)) { e.pos.z = nz; e.vel.x = 0; }
+  else { e.vel.x = 0; e.vel.z = 0; }
+
+  // obstacles (trees, crystals, gumdrops) and other characters
+  for (const o of obstacles) {
+    const dx = e.pos.x - o.x, dz = e.pos.z - o.z, d = Math.hypot(dx, dz), min = o.r + e.radius;
+    if (d < min && d > 0.0001) { e.pos.x = o.x + dx / d * min; e.pos.z = o.z + dz / d * min; }
+  }
+  for (const o of entities) {
+    if (o === e || !o.alive) continue;
+    const dx = e.pos.x - o.pos.x, dz = e.pos.z - o.pos.z, d = Math.hypot(dx, dz), min = e.radius + o.radius;
+    if (d < min && d > 0.0001 && Math.abs(e.pos.y - o.pos.y) < 2) { const push = (min - d) / 2; e.pos.x += dx / d * push; e.pos.z += dz / d * push; }
+  }
+
+  // vertical
+  e.vel.y -= GRAVITY * dt;
+  if (e.dropping) e.vel.y = Math.max(e.vel.y, -12);
+  e.pos.y += e.vel.y * dt;
+  const floor = floorAt(e.pos.x, e.pos.z);
+  e.onGround = false;
+  if (e.pos.y <= floor) {
+    e.pos.y = floor; if (e.vel.y < 0) e.vel.y = 0; e.onGround = true;
+    if (e.dropping) { e.dropping = false; e.umbrella.visible = false; puffCloud(e.pos, '#f6dcc6', 4, 0.6); if (e.isPlayer) showMsg('You landed on Sweet Island!', 'Find the Giant Hammer Lollipop. Look for the glowing sparkles.', 3); }
+  }
+
+  // fell into the strawberry-milk sea
+  const inSea = !insideIsland(e.pos.x, e.pos.z, 0.2);
+  if (inSea && e.pos.y <= SEA) {
+    if (e.inMilk === 0) { puffCloud(e.pos.clone().setY(SEA), '#ffd6e2', 6, 0.9); if (e.isPlayer) sfx.splash(); }
+    e.inMilk += dt;
+    e.vel.x *= 0.9; e.vel.z *= 0.9;
+    if (e.inMilk > 1.4) washAshore(e);
+  } else e.inMilk = 0;
+}
+
+function washAshore(e) {
+  const th = Math.atan2(e.pos.z, e.pos.x), r = islandRadius(th) * 0.8;
+  e.pos.set(Math.cos(th) * r, 0, Math.sin(th) * r);
+  for (const o of obstacles) if (Math.hypot(e.pos.x - o.x, e.pos.z - o.z) < o.r + 1) { e.pos.x *= 0.9; e.pos.z *= 0.9; }
+  e.pos.y = cakeHeight(e.pos.x, e.pos.z) + 3; e.vel.set(0, 0, 0); e.inMilk = 0;
+  if (e.isPlayer) showMsg('Splash!', 'The strawberry milk washed you back to shore.', 2.5);
+  damage(e, 150, null);
+}
+
+// ---------------------------------------------------------------- candy pickups (coins)
+const candies = [];
+const candyGeo = new T.SphereGeometry(0.26, 16, 12);
+const wrapGeo = new T.ConeGeometry(0.16, 0.26, 10);
+const candyColors = ['#ff5f9a', '#5fcfff', '#ffd23f', '#7ee08a', '#b77cff', '#ff8a3d'];
+const candyMats = candyColors.map(c => candyMat({ color: c, emissive: c, emissiveIntensity: 0.2 }));
+function spawnCandy(x, z, value = 5, burst = false) {
+  const g = new T.Group(); const mat = candyMats[Math.floor(rnd(0, candyMats.length))];
+  g.add(new T.Mesh(candyGeo, mat));
+  for (const s of [-1, 1]) { const w = new T.Mesh(wrapGeo, mat); w.rotation.z = s * Math.PI / 2; w.position.x = s * 0.34; g.add(w); }
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  const c = { g, value, x, z, y: floorAt(x, z) + (burst ? 1.5 : 0.7), vy: burst ? rnd(4, 8) : 0, vx: burst ? rnd(-3, 3) : 0, vz: burst ? rnd(-3, 3) : 0, phase: rnd(0, 6) };
+  g.position.set(x, c.y, z); scene.add(g); candies.push(c);
+}
+function updateCandies(dt) {
+  for (let i = candies.length - 1; i >= 0; i--) {
+    const c = candies[i];
+    if (c.vy !== 0 || c.vx !== 0) {
+      c.vy -= 20 * dt; c.x += c.vx * dt; c.z += c.vz * dt; c.y += c.vy * dt;
+      if (!insideIsland(c.x, c.z, 1)) { c.x *= 0.97; c.z *= 0.97; }
+      const f = floorAt(c.x, c.z) + 0.7;
+      if (c.y <= f) { c.y = f; c.vy = 0; c.vx = 0; c.vz = 0; }
+    }
+    c.phase += dt;
+    c.g.position.set(c.x, c.y + (c.vy === 0 ? Math.sin(c.phase * 2.5) * 0.15 : 0), c.z);
+    c.g.rotation.y += dt * 2;
+    if (player && player.alive && state === 'play' && Math.hypot(player.pos.x - c.x, player.pos.z - c.z) < 1.6 && Math.abs(player.pos.y + 0.8 - c.y) < 2) {
+      scene.remove(c.g); candies.splice(i, 1); addCoins(c.value, new V3(c.x, c.y + 0.6, c.z)); sfx.candy();
+    }
+  }
+}
+function addCoins(n, at) {
+  savedCoins += n; coinsThisMatch += n; saveCoins();
+  $('coins').textContent = fmt(savedCoins);
+  const box = $('coinBox'); box.classList.remove('bump'); void box.offsetWidth; box.classList.add('bump');
+  if (at) floatText('+' + n, at, 'gold');
+}
+
+// ---------------------------------------------------------------- the Giant Hammer Lollipop pickup
+const pedestal = new T.Group();
+{
+  const h = cakeHeight(HAMMER_SPOT.x, HAMMER_SPOT.z);
+  const base = new T.Mesh(new T.CylinderGeometry(1.3, 1.5, 1.0, 32), new T.MeshStandardMaterial({ map: layerTex, roughness: 0.7 }));
+  base.position.y = 0.4; base.castShadow = true; base.receiveShadow = true; pedestal.add(base);
+  const icing = new T.Mesh(new T.CylinderGeometry(1.35, 1.35, 0.15, 32), new T.MeshPhysicalMaterial({ color: '#ffd6ea', roughness: 0.4, clearcoat: 0.6 }));
+  icing.position.y = 0.95; pedestal.add(icing);
+  const glow = new T.Mesh(new T.CylinderGeometry(1.1, 1.3, 12, 32, 1, true), new T.MeshBasicMaterial({ color: '#ffe9a8', transparent: true, opacity: 0.18, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending }));
+  glow.position.y = 6.5; pedestal.add(glow);
+  const ham = makeHammerMesh(); ham.position.y = 1.4; ham.name = 'hammer'; pedestal.add(ham);
+  const light = new T.PointLight('#ffd27a', 25, 14, 2); light.position.y = 3.5; pedestal.add(light);
+  pedestal.position.set(HAMMER_SPOT.x, h - 0.1, HAMMER_SPOT.z);
+  scene.add(pedestal);
+  obstacles.push({ x: HAMMER_SPOT.x, z: HAMMER_SPOT.z, r: 0.2 });
+}
+let sparkleT = 0;
+function updatePedestal(dt) {
+  const ham = pedestal.getObjectByName('hammer');
+  ham.rotation.y += dt * 1.4; ham.position.y = 1.4 + Math.sin(clock.elapsedTime * 2) * 0.2;
+  if (!pedestal.visible) return;
+  sparkleT -= dt;
+  if (sparkleT <= 0 && state !== 'title') { sparkleT = 0.5; sprinkleBurst(pedestal.position.clone().add(new V3(0, 2.5, 0)), 3, 2); }
+  if (player && player.alive && !player.hasHammer && !player.dropping && Math.hypot(player.pos.x - HAMMER_SPOT.x, player.pos.z - HAMMER_SPOT.z) < 2.4) {
+    player.hasHammer = true; pedestal.visible = false; setWeapon('hammer'); sfx.pickup();
+    sprinkleBurst(pedestal.position.clone().add(new V3(0, 2, 0)), 50, 7);
+    showMsg('You found the Giant Hammer Lollipop!', 'Click to SMASH. Press 1 or 2 to swap weapons.', 3.5);
+    $('slot2').classList.remove('locked');
+  }
+}
+function setWeapon(w) {
+  if (!player || (w === 'hammer' && !player.hasHammer)) return;
+  if (player.swingT >= 0) return;
+  player.weapon = w;
+  player.weapons.crook.visible = w === 'crook';
+  player.weapons.hammer.visible = w === 'hammer';
+  $('slot1').classList.toggle('active', w === 'crook');
+  $('slot2').classList.toggle('active', w === 'hammer');
+}
+
+// ---------------------------------------------------------------- the Sugar Storm (shrinking zone)
+const stormTex = canvasTexture(256, 64, (g, w, h) => {
+  const grad = g.createLinearGradient(0, 0, 0, h); grad.addColorStop(0, 'rgba(200,120,255,0)'); grad.addColorStop(1, 'rgba(230,140,255,0.9)');
+  g.fillStyle = grad; g.fillRect(0, 0, w, h);
+  g.fillStyle = 'rgba(255,255,255,0.25)';
+  for (let i = 0; i < 8; i++) g.fillRect(i * 32, 0, 10, h);
+});
+stormTex.repeat.set(40, 1);
+const stormWall = new T.Mesh(new T.CylinderGeometry(1, 1, 90, 96, 1, true), new T.MeshBasicMaterial({ map: stormTex, transparent: true, opacity: 0.55, side: T.DoubleSide, depthWrite: false, fog: false }));
+stormWall.position.y = 20; stormWall.visible = false; scene.add(stormWall);
+const ZONE_PLAN = [ // [start time, end time, end radius]
+  [45, 125, 34], [150, 210, 12], [230, 270, 3],
+];
+function updateZone(dt) {
+  const t = matchTime;
+  let r = 100, info = '';
+  let prevR = 100;
+  for (let i = 0; i < ZONE_PLAN.length; i++) {
+    const [a, b, end] = ZONE_PLAN[i];
+    if (t < a) { r = prevR; info = `Sugar Storm closes in ${Math.ceil(a - t)}s`; break; }
+    if (t < b) { r = lerp(prevR, end, (t - a) / (b - a)); info = 'The Sugar Storm is closing in!'; break; }
+    prevR = end; r = end; info = i === ZONE_PLAN.length - 1 ? 'Final circle!' : '';
+  }
+  zone.r = r;
+  stormWall.visible = r < 99;
+  stormWall.scale.set(r, 1, r);
+  stormTex.offset.x += dt * 0.05;
+  $('zoneInfo').textContent = info;
+  for (const e of entities) {
+    if (!e.alive || e.dropping) continue;
+    if (Math.hypot(e.pos.x, e.pos.z) > r) {
+      e.stormTick += dt;
+      if (e.stormTick >= 0.5) { e.stormTick -= 0.5; damage(e, STORM_DPS / 2, null); }
+    } else e.stormTick = 0;
+  }
+  if (player) $('storm').classList.toggle('on', player.alive && !player.dropping && Math.hypot(player.pos.x, player.pos.z) > r);
+}
+
+// ---------------------------------------------------------------- input
+const keys = {};
+let mouseDown = false, rightDown = false, locked = false, hadLock = false;
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (state === 'play') {
+    if (e.code === 'Digit1') setWeapon('crook');
+    if (e.code === 'Digit2') setWeapon('hammer');
+    if (e.code === 'KeyQ') setWeapon(player.weapon === 'crook' ? 'hammer' : 'crook');
+    if (e.code === 'KeyP') pause();
+    if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+  }
+  if (e.code === 'KeyM') muted = !muted;
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseDown = false; });
+canvas.addEventListener('mousedown', e => {
+  if (state !== 'play') return;
+  if (e.button === 0) mouseDown = true;
+  if (e.button === 2) rightDown = true;
+  if (!locked) requestLock();
+});
+window.addEventListener('mouseup', e => { if (e.button === 0) mouseDown = false; if (e.button === 2) rightDown = false; });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+window.addEventListener('mousemove', e => {
+  if (state !== 'play') return;
+  if (locked || rightDown) {
+    camYaw -= e.movementX * 0.0028;
+    camPitch = clamp(camPitch + e.movementY * 0.0022, -0.35, 1.15);
+  }
+});
+window.addEventListener('wheel', e => { if (state === 'play' && player) setWeapon(player.weapon === 'crook' ? 'hammer' : 'crook'); }, { passive: true });
+function requestLock() {
+  try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) { /* not supported: right-drag to look */ }
+}
+document.addEventListener('pointerlockchange', () => {
+  locked = document.pointerLockElement === canvas;
+  if (locked) hadLock = true;
+  else if (state === 'play' && hadLock) pause();
+});
+
+function pause() { if (state !== 'play') return; state = 'paused'; $('pauseScreen').classList.add('on'); if (document.pointerLockElement) document.exitPointerLock(); }
+function resume() { state = 'play'; $('pauseScreen').classList.remove('on'); requestLock(); clock.getDelta(); }
+
+// ---------------------------------------------------------------- match flow
+function clearMatch() {
+  for (const e of entities) scene.remove(e.rig.root);
+  entities = []; player = null;
+  for (const c of candies) scene.remove(c.g);
+  candies.length = 0;
+  for (const f of floaters) f.el.remove();
+  floaters.length = 0;
+  $('feed').innerHTML = '';
+}
+function startMatch() {
+  clearMatch();
+  matchTime = 0; kills = 0; coinsThisMatch = 0;
+  player = createPlayer();
+  entities = [player, ...RIVALS.map(createBot)];
+  pedestal.visible = true;
+  $('slot2').classList.add('locked'); setWeapon('crook');
+  // scatter candy around the island
+  for (let i = 0; i < 70; i++) {
+    const th = rnd(0, Math.PI * 2), r = Math.sqrt(rnd(0.01, 1)) * (islandRadius(th) - 4);
+    const x = Math.cos(th) * r, z = Math.sin(th) * r;
+    if (obstacles.some(o => Math.hypot(o.x - x, o.z - z) < o.r + 0.8)) continue;
+    spawnCandy(x, z, 5);
+  }
+  camYaw = 0; camPitch = 0.55;
+  state = 'play'; hadLock = false;
+  $('titleScreen').classList.remove('on'); $('endScreen').classList.remove('on'); $('pauseScreen').classList.remove('on');
+  $('hud').classList.add('on');
+  $('coins').textContent = fmt(savedCoins);
+  showMsg('Drop in!', 'Steer your candy umbrella with W A S D.', 3);
+  requestLock();
+}
+function endMatch(won) {
+  if (state === 'over') return;
+  state = 'over';
+  if (won) { addCoins(200, player.pos.clone().add(new V3(0, 2.5, 0))); sfx.win(); for (let i = 0; i < 6; i++) setTimeout(() => sprinkleBurst(player.pos.clone().add(new V3(rnd(-2, 2), 3, rnd(-2, 2))), 40, 9), i * 200); }
+  else sfx.lose();
+  if (document.pointerLockElement) document.exitPointerLock();
+  setTimeout(() => {
+    $('msg').classList.remove('show'); msgTimer = 0;
+    for (const f of floaters) f.el.remove(); floaters.length = 0;
+    $('endTitle').textContent = won ? 'SWEET VICTORY!' : 'YOU GOT POPPED!';
+    const place = won ? 1 : placeShown;
+    $('endStats').innerHTML =
+      (won ? 'You are the last one standing on Sweet Island!<br>' : `You came <b>#${place}</b> out of ${RIVALS.length + 1}.<br>`) +
+      `Rivals popped: <b>${kills}</b><br>Coins this match: <b>+${fmt(coinsThisMatch)}</b> &middot; Total coins: <b>${fmt(savedCoins)}</b>`;
+    $('endScreen').classList.add('on');
+  }, won ? 1800 : 1500);
+}
+
+// ---------------------------------------------------------------- HUD
+let msgTimer = 0;
+function showMsg(title, sub, secs = 2.5) {
+  $('msg').innerHTML = title + (sub ? `<small>${sub}</small>` : '');
+  $('msg').classList.add('show'); msgTimer = secs;
+}
+function feed(text) {
+  const el = document.createElement('div'); el.className = 'feedItem panel'; el.textContent = text;
+  $('feed').prepend(el);
+  while ($('feed').children.length > 5) $('feed').lastChild.remove();
+  setTimeout(() => el.remove(), 6000);
+}
+let lastHp = -1, lastAlive = -1;
+const mm = $('minimap').getContext('2d');
+function updateHud(dt) {
+  if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) $('msg').classList.remove('show'); }
+  if (!player) return;
+  if (player.hp !== lastHp) {
+    lastHp = player.hp;
+    $('hpBar').style.width = (100 * player.hp / player.maxHp) + '%';
+    $('hpNum').innerHTML = `${fmt(player.hp)} <small>/ ${fmt(player.maxHp)}</small>`;
+  }
+  const alive = entities.filter(e => e.alive).length;
+  if (alive !== lastAlive) { lastAlive = alive; $('alive').textContent = `${alive} player${alive === 1 ? '' : 's'} left`; }
+  // minimap
+  const W = 300, s = W / 200;
+  mm.clearRect(0, 0, W, W);
+  mm.save(); mm.translate(W / 2, W / 2);
+  mm.fillStyle = 'rgba(238,179,196,0.35)'; mm.fillRect(-W / 2, -W / 2, W, W);
+  mm.beginPath();
+  for (let i = 0; i <= 90; i++) { const th = i / 90 * Math.PI * 2, r = islandRadius(th) * s; mm.lineTo(Math.cos(th) * r, Math.sin(th) * r); }
+  mm.fillStyle = '#f1d9c4'; mm.fill(); mm.strokeStyle = '#c98a5a'; mm.lineWidth = 3; mm.stroke();
+  mm.fillStyle = 'rgba(255,170,215,0.9)';
+  for (const t of trees) { mm.beginPath(); mm.arc(t.position.x * s, t.position.z * s, 3, 0, 7); mm.fill(); }
+  if (zone.r < 99) { mm.beginPath(); mm.arc(0, 0, zone.r * s, 0, 7); mm.strokeStyle = '#a24ad8'; mm.lineWidth = 4; mm.stroke(); }
+  if (pedestal.visible) { mm.fillStyle = '#ffcf3f'; mm.beginPath(); mm.arc(HAMMER_SPOT.x * s, HAMMER_SPOT.z * s, 7, 0, 7); mm.fill(); mm.strokeStyle = '#fff'; mm.lineWidth = 2; mm.stroke(); }
+  mm.translate(player.pos.x * s, player.pos.z * s); mm.rotate(-camYaw);
+  mm.beginPath(); mm.moveTo(0, 12); mm.lineTo(7, -7); mm.lineTo(0, -3); mm.lineTo(-7, -7); mm.closePath();
+  mm.fillStyle = '#ff3f8f'; mm.fill(); mm.strokeStyle = '#fff'; mm.lineWidth = 2; mm.stroke();
+  mm.restore();
+}
+
+// ---------------------------------------------------------------- per-frame updates
+function animateRig(e, dt, moving) {
+  const w = weaponDef(e);
+  e.cd -= dt;
+  if (e.swingT >= 0) {
+    e.swingT += dt / w.dur;
+    if (!e.hitDone && e.swingT >= w.strike) { e.hitDone = true; doHit(e); }
+    if (e.swingT >= 1) e.swingT = -1;
+  }
+  const t = e.swingT;
+  e.rig.arm.rotation.x = t >= 0 ? armAngle(t, w) : -0.5 + Math.sin(clock.elapsedTime * 2 + e.maxHp) * 0.05;
+  e.rig.body.rotation.x = t >= 0 && t > w.wind ? 0.12 : 0;
+  // bounce while walking, squash when hit
+  e.squash = Math.max(0, e.squash - dt * 4);
+  const walk = moving && e.onGround ? Math.abs(Math.sin(clock.elapsedTime * 11)) * 0.08 : 0;
+  const sq = Math.sin(e.squash * Math.PI) * 0.2;
+  e.rig.body.position.y = walk;
+  e.rig.body.scale.set(1 + sq, 1 - sq, 1 + sq);
+  // flash when hit
+  e.flash = Math.max(0, e.flash - dt);
+  const glow = e.flash > 0 ? 0.6 : 0;
+  for (const m of e.rig.mats) { if (m.emissive) { if (m.userData.baseE === undefined) { m.userData.baseE = m.emissiveIntensity; m.userData.baseC = m.emissive.clone(); } if (glow) { m.emissive.set('#ffffff'); m.emissiveIntensity = glow; } else { m.emissive.copy(m.userData.baseC); m.emissiveIntensity = m.userData.baseE; } } }
+  e.rig.root.position.copy(e.pos);
+  e.rig.root.rotation.y = e.yaw;
+  if (e.dropping) { e.umbrella.rotation.y += dt * 1.5; e.rig.root.rotation.z = Math.sin(clock.elapsedTime * 2 + e.maxHp) * 0.06; }
+  else e.rig.root.rotation.z = 0;
+}
+
+function updatePlayer(dt) {
+  const p = player;
+  if (!p.alive) return;
+  if (keys.ArrowLeft) camYaw += 2.2 * dt;
+  if (keys.ArrowRight) camYaw -= 2.2 * dt;
+  if (keys.ArrowUp) camPitch = clamp(camPitch - 1.2 * dt, -0.35, 1.15);
+  if (keys.ArrowDown) camPitch = clamp(camPitch + 1.2 * dt, -0.35, 1.15);
+  const f = forwardOf(camYaw), r = new V3(-Math.cos(camYaw), 0, Math.sin(camYaw));
+  const move = new V3();
+  if (keys.KeyW) move.add(f); if (keys.KeyS) move.sub(f);
+  if (keys.KeyD) move.add(r); if (keys.KeyA) move.sub(r);
+  const moving = move.lengthSq() > 0;
+  if (moving) move.normalize();
+  const speed = p.dropping ? 10 : (keys.ShiftLeft || keys.ShiftRight ? 11 : 7.5);
+  move.multiplyScalar(speed);
+  if (mouseDown && !p.dropping && p.swingT < 0 && p.cd <= 0) { p.yaw = camYaw; startSwing(p); }
+  if (p.swingT >= 0) p.yaw = angLerp(p.yaw, camYaw, Math.min(1, dt * 15));
+  else if (moving) p.yaw = angLerp(p.yaw, Math.atan2(move.x, move.z), Math.min(1, dt * 12));
+  if (keys.Space && p.onGround && !p.dropping) { p.vel.y = 11; p.onGround = false; }
+  physics(p, move, dt);
+  animateRig(p, dt, moving);
+}
+
+function randomZonePoint() {
+  for (let i = 0; i < 30; i++) {
+    const a = rnd(0, Math.PI * 2), r = Math.sqrt(rnd(0, 1)) * Math.max(3, zone.r - 4);
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (insideIsland(x, z, 5)) return new V3(x, 0, z);
+  }
+  return new V3(0, 0, 0);
+}
+
+function updateBot(b, dt) {
+  if (!b.alive) return;
+  b.think -= dt;
+  if (b.think <= 0 && !b.dropping) {
+    b.think = rnd(0.4, 0.8);
+    let best = null, bd = 1e9;
+    for (const o of entities) {
+      if (o === b || !o.alive || o.dropping) continue;
+      const d = Math.hypot(o.pos.x - b.pos.x, o.pos.z - b.pos.z);
+      if (d < bd) { bd = d; best = o; }
+    }
+    b.target = bd < 26 ? best : null;
+    if (!b.target && (!b.wander || Math.hypot(b.wander.x - b.pos.x, b.wander.z - b.pos.z) < 3 || Math.hypot(b.wander.x, b.wander.z) > zone.r)) b.wander = randomZonePoint();
+  }
+  let goal, stop = 0.5;
+  const distFromCenter = Math.hypot(b.pos.x, b.pos.z);
+  if (b.dropping) goal = b.landing;
+  else if (distFromCenter > zone.r - 2) goal = new V3(0, 0, 0);
+  else if (b.target) { goal = b.target.pos; stop = WEAPONS.bot.range * 0.7; }
+  else goal = b.wander || b.pos;
+  const dir = new V3(goal.x - b.pos.x, 0, goal.z - b.pos.z);
+  const d = dir.length();
+  const move = new V3();
+  if (d > stop) move.copy(dir).divideScalar(d).multiplyScalar(b.dropping ? 9 : (b.target ? b.speed + 0.5 : b.speed));
+  // keep away from the cliff edge
+  const ahead = b.pos.clone().addScaledVector(move, 0.6);
+  if (!b.dropping && !insideIsland(ahead.x, ahead.z, 2.5)) move.set(-b.pos.x, 0, -b.pos.z).normalize().multiplyScalar(b.speed);
+  const moving = move.lengthSq() > 0.01;
+  if (b.target && !b.dropping && d < 6) b.yaw = angLerp(b.yaw, Math.atan2(dir.x, dir.z), Math.min(1, dt * 8));
+  else if (moving) b.yaw = angLerp(b.yaw, Math.atan2(move.x, move.z), Math.min(1, dt * 8));
+  if (b.target && !b.dropping && d < WEAPONS.bot.range + b.target.radius - 0.2 && b.cd <= 0) {
+    const facing = forwardOf(b.yaw).dot(dir.clone().normalize());
+    if (facing > 0.6) startSwing(b);
+  }
+  // hop over small bumps if stuck
+  if (moving && b.onGround && b.vel.lengthSq() < 0.5 && Math.random() < dt * 2) b.vel.y = 10;
+  physics(b, move, dt);
+  animateRig(b, dt, moving);
+}
+
+const camTarget = new V3();
+function updateCamera(dt) {
+  if (state === 'title') {
+    const t = clock.elapsedTime * 0.06;
+    camera.position.set(Math.cos(t) * 125, 48, Math.sin(t) * 125);
+    camera.lookAt(0, 0, 0);
+    return;
+  }
+  if (!player) return;
+  let yaw = camYaw, pitch = camPitch, dist = player.dropping ? 11 : 7.2;
+  if (!player.alive) { yaw = camYaw += dt * 0.25; dist = 10; pitch = 0.5; }
+  const f = forwardOf(yaw), right = new V3(-Math.cos(yaw), 0, Math.sin(yaw));
+  camTarget.copy(player.pos).add(new V3(0, 1.9, 0)).addScaledVector(right, player.alive ? 0.7 : 0);
+  const desired = camTarget.clone().addScaledVector(f, -dist * Math.cos(pitch));
+  desired.y += dist * Math.sin(pitch);
+  const fl = Math.max(floorAt(desired.x, desired.z), SEA) + 0.6;
+  if (desired.y < fl) desired.y = fl;
+  camera.position.lerp(desired, Math.min(1, dt * 14));
+  if (shake > 0) { camera.position.add(new V3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(shake * 0.35)); shake = Math.max(0, shake - dt * 2); }
+  camera.lookAt(camTarget.clone().addScaledVector(f, 2));
+  sun.position.copy(player.pos).add(SUN_OFFSET); sun.target.position.copy(player.pos);
+}
+
+// ---------------------------------------------------------------- main loop
+const clock = new T.Clock();
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (state === 'play') {
+    matchTime += dt;
+    updatePlayer(dt);
+    for (const e of entities) if (!e.isPlayer) updateBot(e, dt);
+    updateZone(dt);
+  } else if (state === 'over') {
+    for (const e of entities) if (!e.isPlayer && e.alive) { physics(e, new V3(), dt); animateRig(e, dt, false); }
+  }
+  if (state !== 'paused') {
+    updateCandies(dt); updatePedestal(dt); updateEffects(dt);
+    seaMesh.material.bumpMap.offset.x += dt * 0.01;
+  }
+  updateCamera(dt);
+  updateFloaters(dt);
+  updateHud(dt);
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+$('titleCoins').textContent = fmt(savedCoins);
+$('startBtn').addEventListener('click', () => { initAudio(); startMatch(); });
+$('againBtn').addEventListener('click', () => { initAudio(); startMatch(); });
+$('resumeBtn').addEventListener('click', resume);
+sun.position.copy(SUN_OFFSET);
+requestAnimationFrame(frame);
+
+// Small hook for automated testing.
+window.__candyWar = { get player() { return player; }, get entities() { return entities; }, get state() { return state; }, damage, setWeapon };
+})();
