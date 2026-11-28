@@ -75,7 +75,11 @@ It works on a computer (keyboard and mouse) and on phones and tablets (touch con
   - You start with **Pip the Candy Shepherdess**. Every other character is locked.
   - **Try it out (60s):** play a free 60-second try-out with any locked character before you spend coins. Try-outs don't earn coins.
   - **Unlock:** each character costs coins (150 for #2, going up to 2,600 for #100). Having enough coins doesn't unlock anything by itself. You choose the character, click **Unlock**, and then confirm with **Yes, unlock**, so you can't do it by accident.
-  - Your coins, unlocked characters and chosen character are saved in the browser you play in.
+  - Your coins, unlocked characters and chosen character are saved automatically in the browser you play in.
+- **Save code.** Click **Save code** on the start screen to see a short code like `CW-16J-15-…-9E` that holds your coins, unlocked characters and chosen character. Copy it or write it down. On any other browser, phone or copy of the game, open **Save code**, type it into **Load a save code** and confirm, and you carry on where you left off. It's also a backup in case the browser's data gets cleared.
+  - The code never uses I, L, O or U, so it's easy to write down (typing O instead of 0, or lowercase letters, still works).
+  - It has a built-in check, so a mistyped code is rejected instead of loading the wrong progress.
+  - Loading a code replaces the progress in that browser, so it asks you to confirm first.
   - **Names:** #1 and #2 are from the design document. #3 to #8 have placeholder names. The rest show as "Character 9", "Character 10" and so on until Robert names them. To name a character, add it to `CHARACTER_NAMES` near the top of `game.js`.
 - **7 rivals** to beat, picked at random from the 100 characters each match (never the one you're playing).
 - **Kid-friendly:** no blood. When someone's health runs out they *pop* into a cloud of sprinkles and drop some candy.

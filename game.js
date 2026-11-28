@@ -1774,6 +1774,7 @@ function updateZone(dt) {
 const keys = {};
 let mouseDown = false, rightDown = false, locked = false, hadLock = false;
 window.addEventListener('keydown', e => {
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;  // typing a save code
   keys[e.code] = true;
   if (state === 'play') {
     const num = /^Digit([0-9])$/.exec(e.code);
@@ -2031,6 +2032,81 @@ function hideCharScreen() {
   if (showcase.rig) { scene.remove(showcase.rig.root); showcase.rig = null; }
 }
 function updateShowcase(dt) { if (showcase.rig) showcase.rig.root.rotation.y += dt * 0.6; }
+// ---------------------------------------------------------------- save codes
+// A short code holding coins, unlocked characters and the chosen character, so you can carry on
+// in another browser, on another device, or in another copy of the game. Uses letters that are hard to
+// mix up when written down (no I, L, O or U) and ends with a check so typos are caught.
+const B32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+function b32enc(n) { n = BigInt(n); if (n === 0n) return '0'; let out = ''; while (n > 0n) { out = B32[Number(n % 32n)] + out; n /= 32n; } return out; }
+function b32dec(str) {
+  let n = 0n;
+  for (let ch of str) {
+    ch = ch === 'O' ? '0' : (ch === 'I' || ch === 'L') ? '1' : ch === 'U' ? 'V' : ch;
+    const v = B32.indexOf(ch); if (v < 0) return null;
+    n = n * 32n + BigInt(v);
+  }
+  return n;
+}
+function codeCheck(body) { let h = 7; for (let i = 0; i < body.length; i++) h = (h * 31 + body.charCodeAt(i) * (i + 3)) % 1021; return b32enc(h).padStart(2, '0'); }
+function makeSaveCode() {
+  let mask = 0n; for (const n of unlocked) mask |= 1n << BigInt(n - 1);
+  const body = [b32enc(savedCoins), b32enc(chosenN), b32enc(mask)].join('-');
+  return `CW-${body}-${codeCheck(body)}`;
+}
+function parseSaveCode(raw) {
+  const parts = String(raw || '').toUpperCase().replace(/[^0-9A-Z-]/g, '').split('-').filter(Boolean);
+  if (parts.length !== 5 || parts[0] !== 'CW') return null;
+  const norm = parts.slice(1, 4).map(p => { const v = b32dec(p); return v === null ? null : b32enc(v); });
+  if (norm.includes(null)) return null;
+  const body = norm.join('-');
+  if (codeCheck(body) !== b32enc(b32dec(parts[4]) ?? -1n).padStart(2, '0')) return null;
+  const coins = Number(b32dec(norm[0])), chosen = Number(b32dec(norm[1])), mask = b32dec(norm[2]);
+  const list = [];
+  for (let n = 1; n <= CHARACTERS.length; n++) if ((mask >> BigInt(n - 1)) & 1n) list.push(n);
+  if (mask >> BigInt(CHARACTERS.length)) return null;
+  if (!list.includes(1)) list.unshift(1);
+  if (!Number.isFinite(coins) || coins < 0 || coins > 1e8 || !list.includes(chosen)) return null;
+  return { coins, chosen, unlocked: list };
+}
+let pendingLoad = null;
+function showSaveScreen() {
+  $('titleScreen').classList.remove('on');
+  $('saveScreen').classList.add('on');
+  $('saveCode').textContent = makeSaveCode();
+  $('saveSummary').textContent = `${fmt(savedCoins)} coins · ${unlocked.size} character${unlocked.size === 1 ? '' : 's'} unlocked · playing as ${CHARACTERS[chosenN - 1].name}`;
+  $('copyMsg').textContent = ''; $('loadMsg').textContent = ''; $('loadConfirm').hidden = true; pendingLoad = null;
+}
+function hideSaveScreen() { $('saveScreen').classList.remove('on'); $('titleScreen').classList.add('on'); updateHero(); }
+function copySaveCode() {
+  const code = $('saveCode').textContent;
+  const fallback = () => {
+    const r = document.createRange(); r.selectNodeContents($('saveCode'));
+    const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    $('copyMsg').textContent = "Couldn't copy automatically. The code is selected: press Ctrl+C (or Cmd+C), or write it down.";
+  };
+  try {
+    navigator.clipboard.writeText(code).then(() => { $('copyMsg').textContent = 'Copied! Keep it somewhere safe.'; }, fallback);
+  } catch (e) { fallback(); }
+}
+function checkLoadCode() {
+  const data = parseSaveCode($('loadCodeInput').value);
+  $('loadConfirm').hidden = true; pendingLoad = null;
+  if (!data) { $('loadMsg').textContent = "That code doesn't look right. Check each letter and number and try again."; return; }
+  pendingLoad = data;
+  $('loadMsg').innerHTML = `This code has <b>${fmt(data.coins)} coins</b> and <b>${data.unlocked.length}</b> character${data.unlocked.length === 1 ? '' : 's'} unlocked.<br>` +
+    `Loading it replaces the progress in this browser (${fmt(savedCoins)} coins, ${unlocked.size} character${unlocked.size === 1 ? '' : 's'}). Load it?`;
+  $('loadConfirm').hidden = false;
+}
+function confirmLoadCode() {
+  if (!pendingLoad) return;
+  savedCoins = pendingLoad.coins; unlocked = new Set(pendingLoad.unlocked); chosenN = pendingLoad.chosen;
+  saveCoins(); saveRoster(); pendingLoad = null;
+  $('loadCodeInput').value = ''; $('loadConfirm').hidden = true;
+  sfx.win();
+  showSaveScreen();
+  $('loadMsg').textContent = 'Loaded! Your progress is back.';
+}
+
 function updateHero() {
   const c = CHARACTERS[chosenN - 1];
   $('heroBadge').textContent = c.n; $('heroBadge').style.setProperty('--c', charHex(c));
@@ -2321,6 +2397,13 @@ buildCharGrid(); buildSlots(); updateHero();
 $('startBtn').addEventListener('click', () => { initAudio(); startMatch(); });
 $('againBtn').addEventListener('click', () => { initAudio(); startMatch(trialMode ? playingChar : undefined); });
 $('charsBtn').addEventListener('click', () => showCharScreen());
+$('saveBtn').addEventListener('click', () => { initAudio(); showSaveScreen(); });
+$('saveBack').addEventListener('click', hideSaveScreen);
+$('copyCodeBtn').addEventListener('click', copySaveCode);
+$('loadCodeBtn').addEventListener('click', checkLoadCode);
+$('loadCodeInput').addEventListener('keydown', e => { if (e.key === 'Enter') checkLoadCode(); });
+$('loadYes').addEventListener('click', confirmLoadCode);
+$('loadNo').addEventListener('click', () => { pendingLoad = null; $('loadConfirm').hidden = true; $('loadMsg').textContent = 'Nothing was changed.'; });
 $('endCharsBtn').addEventListener('click', () => showCharScreen(trialMode ? playingChar.n : chosenN));
 $('charBack').addEventListener('click', () => { hideCharScreen(); state = 'title'; updateHero(); $('titleScreen').classList.add('on'); });
 $('resumeBtn').addEventListener('click', resume);
@@ -2328,5 +2411,5 @@ sun.position.copy(SUN_OFFSET);
 requestAnimationFrame(frame);
 
 // Small hook for automated testing.
-window.__candyWar = { candiesNear(r) { return candies.filter(c => player && Math.hypot(c.x - player.pos.x, c.z - player.pos.z) < r).length; }, get shots() { return shots; }, startMatch, get honeys() { return honeys; }, CHARACTERS, showCharScreen, get unlocked() { return unlocked; }, get chosenN() { return chosenN; }, collectLolly, get trees() { return trees; }, get falling() { return falling; }, get camYaw() { return camYaw; }, get player() { return player; }, get entities() { return entities; }, get state() { return state; }, damage, setWeapon };
+window.__candyWar = { makeSaveCode, parseSaveCode, candiesNear(r) { return candies.filter(c => player && Math.hypot(c.x - player.pos.x, c.z - player.pos.z) < r).length; }, get shots() { return shots; }, startMatch, get honeys() { return honeys; }, CHARACTERS, showCharScreen, get unlocked() { return unlocked; }, get chosenN() { return chosenN; }, collectLolly, get trees() { return trees; }, get falling() { return falling; }, get camYaw() { return camYaw; }, get player() { return player; }, get entities() { return entities; }, get state() { return state; }, damage, setWeapon };
 })();
