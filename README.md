@@ -4,16 +4,16 @@ A 3D candy battle royale, built from Robert's *Candy War Game Design Document*.
 
 ## How to play it
 
-**Easiest:** double-click `candy-war/index.html`. It opens in your web browser (Chrome, Edge or Firefox work best).
-Everything it needs is in this folder, so it works without the internet.
+**Easiest:** double-click `index.html`. It opens in your web browser (Chrome, Edge or Firefox work best).
+Everything it needs is in this repository, so it works without the internet.
 
-**Or with a little web server** (from the repository folder):
+**Or with a little web server** (run this inside the downloaded folder):
 
 ```
 python3 -m http.server 8080
 ```
 
-then open <http://localhost:8080/candy-war/> in your browser.
+then open <http://localhost:8080/> in your browser.
 
 You need a keyboard and mouse. Click **Drop in!** to start.
 
