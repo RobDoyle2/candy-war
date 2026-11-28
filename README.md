@@ -51,6 +51,11 @@ It works on a computer (keyboard and mouse) and on phones and tablets (touch con
   - **Sour Apple:** so sour the rival puckers up and **shrinks** for 6 seconds: tiny, slower, and their hits do half damage.
   - **Blue Raspberry:** **freezes** a rival in a block of blue ice candy for 2.5 seconds.
   - **Golden Honey:** leaves a sticky **honey puddle** for 8 seconds. Rivals walking through it slow right down (you don't get stuck in your own honey).
+  - **Rivals use them too!** Each rival carries one random flavour lollipop with 2 uses, and sometimes swings it instead of a normal hit. Watch which lollipop a rival is holding:
+    - Rainbow Swirl makes Pip **dizzy**: she can't walk straight or swing for 3 seconds.
+    - Sour Apple makes Pip **shrink**: she's slower and her hits do half damage for 6 seconds.
+    - Blue Raspberry **freezes** Pip. Click or press **E** fast (on a phone, tap **SWING** fast) to crack the ice and break out sooner.
+    - Golden Honey leaves a puddle that slows Pip down (and stops her jumping) while she's in it.
   The numbers for each power are near the top of `game.js` (`DIZZY_TIME`, `SOUR_TIME`, `FREEZE_TIME`, `HONEY_TIME` and so on).
 - **100 characters.** Every character from the design document's health list is in the game, with their own health number. Click **Characters** on the start screen to see them all. Pick one to see them in 3D. Characters look different from each other (shepherdess girls and gummy bears in lots of candy colours), and ones with more health are a bit bigger. Each one starts with a candy cane crook, a candy cane or a lollipop.
   - You start with **Pip the Candy Shepherdess**. Every other character is locked.
@@ -65,7 +70,7 @@ It works on a computer (keyboard and mouse) and on phones and tablets (touch con
 
 ## Not built yet (from the design document)
 
-- Rivals using the flavour lollipops, and more lollipop weapons
+- More lollipop weapons
 - Names for characters 9 to 100, and special looks or weapons for each one
 - Real online multiplayer. The rivals in this version are computer players.
 
