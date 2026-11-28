@@ -23,7 +23,7 @@
   #hud.on { display: block; }
   .panel { background: var(--panel); border: 2px solid rgba(255, 190, 220, 0.35); border-radius: 14px;
     backdrop-filter: blur(4px); padding: 8px 12px; }
-  #hpBox { position: absolute; left: 16px; bottom: 16px; width: clamp(160px, calc(50vw - 275px), 360px); }
+  #hpBox { position: absolute; left: 16px; bottom: 16px; width: clamp(160px, calc(50vw - 340px), 360px); }
   #hpName { font-weight: 700; font-size: 15px; letter-spacing: .3px; }
   #hpBarOuter { height: 18px; border-radius: 9px; background: rgba(0,0,0,.35); margin-top: 6px; overflow: hidden;
     border: 1px solid rgba(255,255,255,.25); }
@@ -47,12 +47,14 @@
   #alive { font-size: 20px; font-weight: 800; }
   #zoneInfo { font-size: 13px; opacity: .9; margin-top: 2px; }
 
-  #slots { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 10px; }
-  .slot { width: 116px; padding: 8px 10px; text-align: center; font-size: 13px; line-height: 1.25; }
-  .slot b { display: block; font-size: 12px; opacity: .7; }
-  .slot.active { border-color: var(--gold); box-shadow: 0 0 12px rgba(255,210,87,.55); }
+  #slots { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 6px; }
+  #slots { pointer-events: auto; }
+  .slot { --c: #fff; width: 74px; padding: 6px 4px; text-align: center; font-size: 12px; line-height: 1.2; cursor: pointer;
+    border-bottom: 4px solid var(--c); }
+  .slot b { display: block; font-size: 11px; opacity: .7; }
+  .slot .sl { display: block; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .slot.active { border-color: var(--c); box-shadow: 0 0 12px var(--c); }
   .slot.locked { opacity: .4; }
-  .slot.sticky.active { border-color: #ff7ec0; box-shadow: 0 0 12px rgba(255,126,192,.7); }
   .slot.mega:not(.locked) { background: linear-gradient(120deg, rgba(255,90,140,.55), rgba(255,210,70,.5), rgba(90,220,140,.5), rgba(80,180,255,.55)); }
   .slot.mega.active { border-color: #fff3a8; box-shadow: 0 0 16px rgba(255,243,168,.9); }
   #lollyBar { display: flex; gap: 5px; justify-content: center; align-items: center; margin-top: 5px; }
@@ -237,9 +239,9 @@
     body.touch .touchHelp { font-size: 12.5px; line-height: 1.45; margin-bottom: 10px; }
     .muted { margin-top: 8px; }
   }
-  @media (max-width: 860px) {
-    .slot { width: 92px; font-size: 11px; padding: 6px; }
-    #slots { left: 12px; right: 12px; transform: none; bottom: 104px; gap: 6px; justify-content: flex-start; }
+  @media (max-width: 1000px) {
+    .slot { width: 58px; font-size: 10px; padding: 5px 2px; }
+    #slots { left: 12px; right: 12px; transform: none; bottom: 104px; gap: 5px; justify-content: flex-start; flex-wrap: wrap; }
     #hpBox { width: calc(100vw - 24px); left: 12px; bottom: 12px; }
     #hpNum { font-size: 18px; }
     #mapBox, #feed { display: none; }
@@ -261,12 +263,7 @@
     <div id="hpBarOuter"><div id="hpBar"></div></div>
     <div id="hpNum">4,320 <small>/ 4,320</small></div>
   </div>
-  <div id="slots">
-    <div class="slot panel active" id="slot1"><b>1</b>Candy Cane Crook</div>
-    <div class="slot panel locked" id="slot2"><b>2</b>Giant Hammer Lollipop</div>
-    <div class="slot panel locked sticky" id="slot3"><b>3</b>Pink Sticky Lollipop <span id="stickyCount"></span></div>
-    <div class="slot panel locked mega" id="slot4"><b>4</b>MEGA Lollipop <span id="megaState"></span></div>
-  </div>
+  <div id="slots"></div>
   <div id="msg"></div>
 </div>
 <div id="touch">
@@ -312,7 +309,7 @@
       <span><kbd>Mouse</kbd></span><span>Look around (or hold the right button and drag)</span>
       <span><kbd>Click</kbd></span><span>Swing your weapon</span>
       <span><kbd>Space</kbd></span><span>Jump</span>
-      <span><kbd>1</kbd>&ndash;<kbd>4</kbd></span><span>Crook / Hammer / Sticky / Mega Lollipop (or mouse wheel)</span>
+      <span><kbd>1</kbd>&ndash;<kbd>8</kbd></span><span>Pick a weapon (or mouse wheel, or click a slot)</span>
       <span><kbd>Esc</kbd></span><span>Pause &nbsp; <kbd>M</kbd> sound on/off</span>
     </div>
     <div class="touchHelp">

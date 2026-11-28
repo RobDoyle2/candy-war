@@ -28,7 +28,7 @@ It works on a computer (keyboard and mouse) and on phones and tablets (touch con
 | Mouse | Look around (if the mouse doesn't turn the camera, hold the right mouse button and drag) |
 | Left click | Swing your weapon |
 | Space | Jump |
-| 1 / 2 / 3 / 4, Q or mouse wheel | Swap between the Candy Cane Crook, the Giant Hammer Lollipop, the Pink Sticky Lollipop and the Mega Lollipop |
+| 1 to 8, Q, mouse wheel or click a slot | Pick a weapon: 1 starter weapon, 2 Giant Hammer, 3 Pink Sticky, 4 Rainbow Swirl, 5 Sour Apple, 6 Blue Raspberry, 7 Golden Honey, 8 Mega |
 | Esc or P | Pause |
 | M | Sound on/off |
 
@@ -46,7 +46,12 @@ It works on a computer (keyboard and mouse) and on phones and tablets (touch con
   - a pink zone on the ground shows where each tree will land, so run out of it! Anyone under a tree when it lands gets **squished** flat for a moment (800 damage). That includes you!
   - rivals try to dodge the falling trees too
   - you get one earthquake per match. The fallen trees stay down until the next match.
-  The four flavour lollipops are just for collecting right now. Robert can rename them or turn them into weapons later.
+- **Four flavour lollipop weapons.** Each flavour lollipop you find is also a weapon with its own power (these are ideas for Robert to change):
+  - **Rainbow Swirl:** makes a rival **dizzy** for 3 seconds. Stars spin round their head, they wander about and can't attack.
+  - **Sour Apple:** so sour the rival puckers up and **shrinks** for 6 seconds: tiny, slower, and their hits do half damage.
+  - **Blue Raspberry:** **freezes** a rival in a block of blue ice candy for 2.5 seconds.
+  - **Golden Honey:** leaves a sticky **honey puddle** for 8 seconds. Rivals walking through it slow right down (you don't get stuck in your own honey).
+  The numbers for each power are near the top of `game.js` (`DIZZY_TIME`, `SOUR_TIME`, `FREEZE_TIME`, `HONEY_TIME` and so on).
 - **100 characters.** Every character from the design document's health list is in the game, with their own health number. Click **Characters** on the start screen to see them all. Pick one to see them in 3D. Characters look different from each other (shepherdess girls and gummy bears in lots of candy colours), and ones with more health are a bit bigger. Each one starts with a candy cane crook, a candy cane or a lollipop.
   - You start with **Pip the Candy Shepherdess**. Every other character is locked.
   - **Try it out (60s):** play a free 60-second try-out with any locked character before you spend coins. Try-outs don't earn coins.
@@ -60,7 +65,7 @@ It works on a computer (keyboard and mouse) and on phones and tablets (touch con
 
 ## Not built yet (from the design document)
 
-- More lollipop weapons (the four flavour lollipops could become weapons)
+- Rivals using the flavour lollipops, and more lollipop weapons
 - Names for characters 9 to 100, and special looks or weapons for each one
 - Real online multiplayer. The rivals in this version are computer players.
 
