@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Candy War</title>
 <style>
   :root {
@@ -16,7 +16,7 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #2a1830; color: var(--cream);
     font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; user-select: none; }
-  canvas#game { display: block; width: 100vw; height: 100vh; }
+  canvas#game { touch-action: none; -webkit-touch-callout: none; display: block; width: 100vw; height: 100vh; }
 
   /* ---------- HUD ---------- */
   #hud { position: fixed; inset: 0; pointer-events: none; display: none; }
@@ -107,6 +107,64 @@
   button:active { transform: translateY(3px); box-shadow: 0 2px 0 #8f2a5c; }
   .muted { opacity: .7; font-size: 13px; margin-top: 14px; }
   #endStats { margin: 10px 0 20px; font-size: 17px; line-height: 1.6; }
+  /* ---------- Touch controls (phones and tablets) ---------- */
+  #touch { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  body.touch #touch.on { display: block; }
+  #touch, #touch * { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  #stickZone { position: absolute; left: 0; bottom: 0; width: 42%; height: 62%; pointer-events: auto; }
+  #stickBase { position: absolute; left: calc(26px + env(safe-area-inset-left, 0px)); bottom: calc(26px + env(safe-area-inset-bottom, 0px));
+    width: 132px; height: 132px; border-radius: 50%; background: rgba(255, 240, 248, 0.14);
+    border: 2px solid rgba(255, 190, 220, 0.55); box-shadow: inset 0 0 24px rgba(255, 120, 180, 0.25); }
+  #stickKnob { position: absolute; left: 50%; top: 50%; width: 62px; height: 62px; margin: -31px 0 0 -31px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ffe3f0, #ff8cc0 55%, #c2457f); box-shadow: 0 4px 10px rgba(0,0,0,.35); }
+  .tbtn { position: absolute; pointer-events: auto; border-radius: 50%; display: grid; place-items: center; text-align: center;
+    color: #fff; font-weight: 800; font-size: 13px; line-height: 1.1; letter-spacing: .4px; text-shadow: 0 2px 0 rgba(90, 20, 60, .7);
+    background: radial-gradient(circle at 35% 30%, rgba(255, 220, 238, .55), rgba(225, 80, 150, .55) 70%);
+    border: 2px solid rgba(255, 210, 232, .75); box-shadow: 0 5px 14px rgba(0,0,0,.3); }
+  .tbtn.down { transform: scale(0.92); filter: brightness(1.25); }
+  .tbtn.locked { opacity: .35; }
+  #btnSwing { right: calc(24px + env(safe-area-inset-right, 0px)); bottom: calc(30px + env(safe-area-inset-bottom, 0px));
+    width: 98px; height: 98px; font-size: 17px;
+    background: radial-gradient(circle at 35% 30%, rgba(255, 246, 200, .7), rgba(240, 120, 60, .6) 70%); border-color: rgba(255, 226, 150, .9); }
+  #btnJump { right: calc(134px + env(safe-area-inset-right, 0px)); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); width: 70px; height: 70px; }
+  #btnSwap { right: calc(40px + env(safe-area-inset-right, 0px)); bottom: calc(142px + env(safe-area-inset-bottom, 0px)); width: 64px; height: 64px; font-size: 11px; }
+  #btnPause { left: calc(10px + env(safe-area-inset-left, 0px)); top: calc(10px + env(safe-area-inset-top, 0px));
+    width: 46px; height: 46px; border-radius: 14px; font-size: 16px; }
+  body.touch #slots { display: none; }
+  body.touch #hpBox { top: calc(10px + env(safe-area-inset-top, 0px)); bottom: auto; left: calc(64px + env(safe-area-inset-left, 0px));
+    width: min(240px, 32vw); padding: 6px 10px; }
+  body.touch #hpName { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.touch #hpBarOuter { height: 12px; margin-top: 4px; }
+  body.touch #hpNum { font-size: 16px; margin-top: 2px; }
+  body.touch #topBox { top: calc(10px + env(safe-area-inset-top, 0px)); padding: 5px 10px; }
+  body.touch #alive { font-size: 15px; }
+  body.touch #zoneInfo { font-size: 11px; }
+  body.touch #coinBox { top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px)); font-size: 18px; padding: 6px 10px; }
+  body.touch #mapBox { top: 62px; right: calc(12px + env(safe-area-inset-right, 0px)); padding: 4px; }
+  body.touch #minimap { width: 92px; height: 92px; }
+  body.touch #feed { display: none; }
+  body.touch #msg { font-size: 20px; top: 24%; }
+  body.touch #msg small { font-size: 13px; }
+  .touchHelp { display: none; }
+  body.touch .controls { display: none; }
+  body.touch .touchHelp { display: block; margin: 0 auto 16px; max-width: 420px; text-align: left; font-size: 14px; line-height: 1.55; }
+  #rotateHint { display: none; }
+  @media (orientation: portrait) {
+    body.touch #rotateHint { display: block; position: fixed; left: 50%; top: 38%; transform: translateX(-50%); z-index: 6;
+      pointer-events: none; text-align: center; font-weight: 800; font-size: 16px; padding: 10px 16px; max-width: 80vw; }
+    body.touch #mapBox { display: none; }
+  }
+  @media (max-height: 420px) { body.touch #mapBox { display: none; } }
+  @media (max-height: 500px) {
+    .card { padding: 14px 18px; }
+    h1 { font-size: 40px; }
+    .tag { margin: 4px 0 10px; font-size: 13px; }
+    .hero { padding: 8px 12px; margin-bottom: 10px; }
+    .hero .badge { width: 40px; height: 40px; font-size: 18px; }
+    .hero .heroText { display: none; }
+    body.touch .touchHelp { font-size: 12.5px; line-height: 1.45; margin-bottom: 10px; }
+    .muted { margin-top: 8px; }
+  }
   @media (max-width: 640px) {
     .slot { width: 92px; font-size: 11px; padding: 6px; }
     #slots { left: auto; right: 12px; transform: none; bottom: 12px; gap: 6px; }
@@ -137,6 +195,14 @@
   </div>
   <div id="msg"></div>
 </div>
+<div id="touch">
+  <div id="stickZone"><div id="stickBase"><div id="stickKnob"></div></div></div>
+  <div class="tbtn" id="btnSwing">SWING</div>
+  <div class="tbtn" id="btnJump">JUMP</div>
+  <div class="tbtn locked" id="btnSwap"><span>Swap<br><span id="btnSwapLabel">Crook</span></span></div>
+  <div class="tbtn" id="btnPause" aria-label="Pause">II</div>
+  <div id="rotateHint" class="panel">Turn your phone sideways for the best view</div>
+</div>
 <div id="storm"></div>
 <div id="hurt"></div>
 
@@ -147,8 +213,8 @@
     <div class="hero">
       <div class="badge">P</div>
       <div>
-        <b>Pip the Candy Shepherdess</b> &middot; <span class="hp">4,320 health</span><br>
-        <span style="opacity:.8;font-size:14px">Starting character. Her shepherd's crook is a candy cane. Find the Giant Hammer Lollipop on the island!</span>
+        <b>Pip the Candy Shepherdess</b> &middot; <span class="hp">4,320 health</span><br class="heroText">
+        <span class="heroText" style="opacity:.8;font-size:14px">Starting character. Her shepherd's crook is a candy cane. Find the Giant Hammer Lollipop on the island!</span>
       </div>
     </div>
     <div class="controls">
@@ -158,6 +224,13 @@
       <span><kbd>Space</kbd></span><span>Jump</span>
       <span><kbd>1</kbd> <kbd>2</kbd></span><span>Crook / Hammer Lollipop (or mouse wheel)</span>
       <span><kbd>Esc</kbd></span><span>Pause &nbsp; <kbd>M</kbd> sound on/off</span>
+    </div>
+    <div class="touchHelp">
+      <b>Phone controls</b><br>
+      Left thumb: move with the joystick (push it all the way to run).<br>
+      Right thumb: drag the screen to look around.<br>
+      Buttons: <b>Swing</b>, <b>Jump</b>, and the swap button for your weapons.<br>
+      Turn your phone sideways for the best view.
     </div>
     <button id="startBtn">Drop in!</button>
     <div class="muted">Coins: <b id="titleCoins">0</b> &middot; Coins are earned by playing. There is no real money.</div>

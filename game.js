@@ -175,7 +175,9 @@ const umbrellaTex = canvasTexture(256, 32, (g, w, h) => {
 // ---------------------------------------------------------------- renderer & scene
 const canvas = $('game');
 const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+// Phones and tablets get a lighter graphics setting so the game stays smooth.
+const COARSE = (() => { try { return window.matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } })();
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, COARSE ? 1.25 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
@@ -212,7 +214,7 @@ const hemi = new T.HemisphereLight('#e7d4ff', '#a36c5c', 0.95);
 scene.add(hemi);
 const sun = new T.DirectionalLight('#fff0dc', 2.3);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(COARSE ? 1024 : 2048, COARSE ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 200 });
 sun.shadow.bias = -0.0005;
 sun.shadow.normalBias = 0.03;
@@ -362,7 +364,7 @@ const gumdropGeo = new T.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 
 });
 
 // Floating sugar dust for atmosphere
-const dustCount = 900;
+const dustCount = COARSE ? 350 : 900;
 const dustGeo = new T.BufferGeometry();
 const dustPos = new Float32Array(dustCount * 3);
 for (let i = 0; i < dustCount; i++) { dustPos[i * 3] = rnd(-90, 90); dustPos[i * 3 + 1] = rnd(-10, 40); dustPos[i * 3 + 2] = rnd(-90, 90); }
@@ -645,7 +647,7 @@ let zone = { r: 100, from: 100, to: 100, t0: 0, t1: 0, phase: 0 };
 function makeEntity(opts) {
   const e = Object.assign({
     pos: new V3(), vel: new V3(), yaw: 0, alive: true, radius: 0.55, onGround: false,
-    dropping: true, weapon: 'crook', swingT: -1, hitDone: true, cd: 0, inMilk: 0, flash: 0, squash: 0,
+    dropping: true, weapon: 'crook', aimYaw: 0, swingT: -1, hitDone: true, cd: 0, inMilk: 0, flash: 0, squash: 0,
     stormTick: 0, think: 0, target: null, wander: null, kills: 0,
   }, opts);
   e.hp = e.maxHp;
@@ -889,8 +891,8 @@ function updatePedestal(dt) {
   if (player && player.alive && !player.hasHammer && !player.dropping && Math.hypot(player.pos.x - HAMMER_SPOT.x, player.pos.z - HAMMER_SPOT.z) < 2.4) {
     player.hasHammer = true; pedestal.visible = false; setWeapon('hammer'); sfx.pickup();
     sprinkleBurst(pedestal.position.clone().add(new V3(0, 2, 0)), 50, 7);
-    showMsg('You found the Giant Hammer Lollipop!', 'Click to SMASH. Press 1 or 2 to swap weapons.', 3.5);
-    $('slot2').classList.remove('locked');
+    showMsg('You found the Giant Hammer Lollipop!', touch.on ? 'Tap SWING to smash. Tap the swap button to change weapons.' : 'Click to SMASH. Press 1 or 2 to swap weapons.', 3.5);
+    $('slot2').classList.remove('locked'); $('btnSwap').classList.remove('locked');
   }
 }
 function setWeapon(w) {
@@ -901,6 +903,8 @@ function setWeapon(w) {
   player.weapons.hammer.visible = w === 'hammer';
   $('slot1').classList.toggle('active', w === 'crook');
   $('slot2').classList.toggle('active', w === 'hammer');
+  $('btnSwap').classList.toggle('locked', !player.hasHammer);
+  $('btnSwapLabel').textContent = w === 'crook' ? 'Crook' : 'Hammer';
 }
 
 // ---------------------------------------------------------------- the Sugar Storm (shrinking zone)
@@ -974,6 +978,7 @@ window.addEventListener('mousemove', e => {
 });
 window.addEventListener('wheel', e => { if (state === 'play' && player) setWeapon(player.weapon === 'crook' ? 'hammer' : 'crook'); }, { passive: true });
 function requestLock() {
+  if (touch.on) return;
   try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) { /* not supported: right-drag to look */ }
 }
 document.addEventListener('pointerlockchange', () => {
@@ -981,6 +986,66 @@ document.addEventListener('pointerlockchange', () => {
   if (locked) hadLock = true;
   else if (state === 'play' && hadLock) pause();
 });
+
+// ---------------------------------------------------------------- touch controls (phones and tablets)
+const touch = { on: false, stickId: null, mx: 0, my: 0, lookId: null, lx: 0, ly: 0, attack: false, jump: false };
+function enableTouch() {
+  if (touch.on) return;
+  touch.on = true;
+  document.body.classList.add('touch');
+}
+if (COARSE) enableTouch();
+window.addEventListener('touchstart', enableTouch, { passive: true, capture: true });
+
+const STICK_R = 52;
+function stickCenter() { const r = $('stickBase').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+function setStick(t) {
+  const c = stickCenter();
+  let dx = t.clientX - c.x, dy = t.clientY - c.y;
+  const d = Math.hypot(dx, dy);
+  if (d > STICK_R) { dx *= STICK_R / d; dy *= STICK_R / d; }
+  touch.mx = dx / STICK_R; touch.my = dy / STICK_R;
+  $('stickKnob').style.transform = `translate(${dx}px, ${dy}px)`;
+}
+function findTouch(list, id) { for (const t of list) if (t.identifier === id) return t; return null; }
+$('stickZone').addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (touch.stickId === null) { const t = e.changedTouches[0]; touch.stickId = t.identifier; setStick(t); }
+}, { passive: false });
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (touch.lookId === null) { const t = e.changedTouches[0]; touch.lookId = t.identifier; touch.lx = t.clientX; touch.ly = t.clientY; }
+}, { passive: false });
+window.addEventListener('touchmove', e => {
+  const s = touch.stickId !== null && findTouch(e.changedTouches, touch.stickId);
+  if (s) setStick(s);
+  const l = touch.lookId !== null && findTouch(e.changedTouches, touch.lookId);
+  if (l && state === 'play') {
+    camYaw -= (l.clientX - touch.lx) * 0.0065;
+    camPitch = clamp(camPitch + (l.clientY - touch.ly) * 0.0045, -0.35, 1.15);
+    touch.lx = l.clientX; touch.ly = l.clientY;
+  }
+  if (s || l) e.preventDefault();
+}, { passive: false });
+function touchEnd(e) {
+  if (touch.stickId !== null && findTouch(e.changedTouches, touch.stickId)) {
+    touch.stickId = null; touch.mx = 0; touch.my = 0; $('stickKnob').style.transform = '';
+  }
+  if (touch.lookId !== null && findTouch(e.changedTouches, touch.lookId)) touch.lookId = null;
+}
+window.addEventListener('touchend', touchEnd);
+window.addEventListener('touchcancel', touchEnd);
+function holdButton(id, onDown, onUp) {
+  const el = $(id);
+  el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); el.classList.add('down'); onDown(); }, { passive: false });
+  const up = e => { e.preventDefault(); el.classList.remove('down'); if (onUp) onUp(); };
+  el.addEventListener('touchend', up, { passive: false });
+  el.addEventListener('touchcancel', up, { passive: false });
+}
+holdButton('btnSwing', () => { touch.attack = true; }, () => { touch.attack = false; });
+holdButton('btnJump', () => { touch.jump = true; }, () => { touch.jump = false; });
+holdButton('btnSwap', () => { if (state === 'play' && player) setWeapon(player.weapon === 'crook' ? 'hammer' : 'crook'); });
+holdButton('btnPause', () => pause());
 
 function pause() { if (state !== 'play') return; state = 'paused'; $('pauseScreen').classList.add('on'); if (document.pointerLockElement) document.exitPointerLock(); }
 function resume() { state = 'play'; $('pauseScreen').classList.remove('on'); requestLock(); clock.getDelta(); }
@@ -1012,9 +1077,9 @@ function startMatch() {
   camYaw = 0; camPitch = 0.55;
   state = 'play'; hadLock = false;
   $('titleScreen').classList.remove('on'); $('endScreen').classList.remove('on'); $('pauseScreen').classList.remove('on');
-  $('hud').classList.add('on');
+  $('hud').classList.add('on'); $('touch').classList.add('on');
   $('coins').textContent = fmt(savedCoins);
-  showMsg('Drop in!', 'Steer your candy umbrella with W A S D.', 3);
+  showMsg('Drop in!', touch.on ? 'Steer your candy umbrella with the joystick.' : 'Steer your candy umbrella with W A S D.', 3);
   requestLock();
 }
 function endMatch(won) {
@@ -1031,7 +1096,7 @@ function endMatch(won) {
     $('endStats').innerHTML =
       (won ? 'You are the last one standing on Sweet Island!<br>' : `You came <b>#${place}</b> out of ${RIVALS.length + 1}.<br>`) +
       `Rivals popped: <b>${kills}</b><br>Coins this match: <b>+${fmt(coinsThisMatch)}</b> &middot; Total coins: <b>${fmt(savedCoins)}</b>`;
-    $('endScreen').classList.add('on');
+    $('endScreen').classList.add('on'); $('touch').classList.remove('on');
   }, won ? 1800 : 1500);
 }
 
@@ -1116,16 +1181,32 @@ function updatePlayer(dt) {
   const move = new V3();
   if (keys.KeyW) move.add(f); if (keys.KeyS) move.sub(f);
   if (keys.KeyD) move.add(r); if (keys.KeyA) move.sub(r);
-  const moving = move.lengthSq() > 0;
-  if (moving) move.normalize();
-  const speed = p.dropping ? 10 : (keys.ShiftLeft || keys.ShiftRight ? 11 : 7.5);
+  if (move.lengthSq() > 0) move.normalize();
+  if (touch.mx || touch.my) { move.addScaledVector(f, -touch.my).addScaledVector(r, touch.mx); if (move.length() > 1) move.normalize(); }
+  const amount = move.length();
+  const moving = amount > 0.05;
+  const running = keys.ShiftLeft || keys.ShiftRight || (touch.stickId !== null && amount > 0.92);
+  const speed = p.dropping ? 10 : (running ? 11 : 7.5);
   move.multiplyScalar(speed);
-  if (mouseDown && !p.dropping && p.swingT < 0 && p.cd <= 0) { p.yaw = camYaw; startSwing(p); }
-  if (p.swingT >= 0) p.yaw = angLerp(p.yaw, camYaw, Math.min(1, dt * 15));
+  if ((mouseDown || touch.attack) && !p.dropping && p.swingT < 0 && p.cd <= 0) { p.aimYaw = aimHelp(p); p.yaw = p.aimYaw; startSwing(p); }
+  if (p.swingT >= 0) p.yaw = angLerp(p.yaw, p.aimYaw, Math.min(1, dt * 15));
   else if (moving) p.yaw = angLerp(p.yaw, Math.atan2(move.x, move.z), Math.min(1, dt * 12));
-  if (keys.Space && p.onGround && !p.dropping) { p.vel.y = 11; p.onGround = false; }
+  if ((keys.Space || touch.jump) && p.onGround && !p.dropping) { p.vel.y = 11; p.onGround = false; touch.jump = false; }
   physics(p, move, dt);
   animateRig(p, dt, moving);
+}
+
+function aimHelp(p) {
+  const w = weaponDef(p), f = forwardOf(camYaw);
+  let best = null, bd = 1e9;
+  for (const o of entities) {
+    if (o === p || !o.alive || o.dropping) continue;
+    const dx = o.pos.x - p.pos.x, dz = o.pos.z - p.pos.z, d = Math.hypot(dx, dz);
+    if (d > w.range + 1.2 || d < 0.01 || Math.abs(o.pos.y - p.pos.y) > 2.5) continue;
+    if ((dx * f.x + dz * f.z) / d < 0.45) continue;
+    if (d < bd) { bd = d; best = o; }
+  }
+  return best ? Math.atan2(best.pos.x - p.pos.x, best.pos.z - p.pos.z) : camYaw;
 }
 
 function randomZonePoint() {

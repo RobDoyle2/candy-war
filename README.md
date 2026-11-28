@@ -15,7 +15,11 @@ python3 -m http.server 8080
 
 then open <http://localhost:8080/> in your browser.
 
-You need a keyboard and mouse. Click **Drop in!** to start.
+It works on a computer (keyboard and mouse) and on phones and tablets (touch controls). Click or tap **Drop in!** to start.
+
+**On a phone or tablet:** turn it sideways. Move with the joystick on the left (push it all the way to run), drag the right side of the screen to look around, and use the **Swing**, **Jump** and swap buttons. The game uses lighter graphics on phones so it runs smoothly.
+
+**On a computer:**
 
 | Key | What it does |
 | --- | --- |
