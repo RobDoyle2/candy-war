@@ -28,7 +28,7 @@ It works on a computer (keyboard and mouse) and on phones and tablets (touch con
 | Mouse | Look around (if the mouse doesn't turn the camera, hold the right mouse button and drag) |
 | Left click | Swing your weapon |
 | Space | Jump |
-| 1 / 2 / 3, Q or mouse wheel | Swap between the Candy Cane Crook, the Giant Hammer Lollipop and the Pink Sticky Lollipop |
+| 1 / 2 / 3 / 4, Q or mouse wheel | Swap between the Candy Cane Crook, the Giant Hammer Lollipop, the Pink Sticky Lollipop and the Mega Lollipop |
 | Esc or P | Pause |
 | M | Sound on/off |
 
@@ -39,6 +39,13 @@ It works on a computer (keyboard and mouse) and on phones and tablets (touch con
 - **Pip the Candy Shepherdess**, the Bo Peep-style starting character, with **4,320 health**. Her shepherd's crook is a candy cane, and it is her starting weapon.
 - **The Giant Hammer Lollipop**, waiting on a glowing cake stand near where you land. It hits hard, hits everyone in front of you, and makes the ground shake.
 - **The Pink Sticky Lollipop**, on a pink cake stand on top of the hill (a pink dot on the minimap). You get 3 at a time, and the stand refills after 25 seconds. Lick one (slurp!) and stick it in a rival's hair. While it's stuck they slow down and can't attack because they're busy trying to pull it off. After a couple of seconds they yank it off and their hair flies away in a puff (600 damage), and they stay bald for the rest of the match. No blood, just weird. Sticking one on someone who's already bald just goes *boing* (350 damage).
+- **The Mega Lollipop and the earthquake.** There are 6 kinds of lollipop to collect: the Giant Hammer Lollipop, the Pink Sticky Lollipop and four flavour lollipops hidden around the island (Rainbow Swirl, Sour Apple, Blue Raspberry and Golden Honey, shown as coloured dots on the minimap). The row of dots at the top of the screen shows which ones you have. Collect all 6 and you get the **Mega Lollipop**. Swing it to slam the ground and start an **earthquake**:
+  - the ground shakes, and rivals close by are knocked off their feet (400 damage)
+  - every cotton candy tree nearby wobbles and then falls over, the closest ones first
+  - a pink zone on the ground shows where each tree will land, so run out of it! Anyone under a tree when it lands gets **squished** flat for a moment (800 damage). That includes you!
+  - rivals try to dodge the falling trees too
+  - you get one earthquake per match. The fallen trees stay down until the next match.
+  The four flavour lollipops are just for collecting right now. Robert can rename them or turn them into weapons later.
 - **7 rivals** to beat. Their health numbers come from the design document's character list (#2 to #8). The Candy Cane Girl is from the document. The others (Gumdrop Gus, Taffy Tess, Licorice Lou, Marshmallow Max, Jellybean June, Toffee Tom) are placeholder names for Robert to change.
 - **Kid-friendly:** no blood. When someone's health runs out they *pop* into a cloud of sprinkles and drop some candy.
 - **Coins:** pick up wrapped candies (+5), pop a rival (+50), win (+200). Your coin count is always in the top-right corner. It's saved in your browser, and there's no real money.
@@ -46,7 +53,7 @@ It works on a computer (keyboard and mouse) and on phones and tablets (touch con
 
 ## Not built yet (from the design document)
 
-- The other lollipops and the Mega Lollipop earthquake
+- More lollipop weapons (the four flavour lollipops could become weapons)
 - Rivals can't use the Pink Sticky Lollipop on you yet
 - The other ~98 characters, plus unlocking them with coins (with a confirm step and a try-before-you-buy test)
 - Real online multiplayer. The rivals in this version are computer players.

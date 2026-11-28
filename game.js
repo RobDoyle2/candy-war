@@ -16,6 +16,7 @@ const WEAPONS = {
   crook:  { name: 'Candy Cane Crook',      dmg: 260, range: 3.4, cd: 0.55, dur: 0.42, wind: 0.38, strike: 0.6, knock: 7,  multi: false },
   hammer: { name: 'Giant Hammer Lollipop', dmg: 820, range: 4.4, cd: 1.10, dur: 0.78, wind: 0.46, strike: 0.6, knock: 17, multi: true },
   sticky: { name: 'Pink Sticky Lollipop',  dmg: 0,   range: 3.6, cd: 0.90, dur: 0.85, wind: 0.52, strike: 0.68, knock: 0, multi: false },
+  mega:   { name: 'Mega Lollipop',         dmg: 0,   range: 4.0, cd: 1.50, dur: 1.20, wind: 0.55, strike: 0.68, knock: 0, multi: true },
   bot:    { name: 'Lollipop',              dmg: 120, range: 3.0, cd: 1.80, dur: 0.55, wind: 0.45, strike: 0.62, knock: 6, multi: false },
 };
 
@@ -40,6 +41,25 @@ const STICKY_STUCK_TIME = 2.6; // seconds before a rival pulls it off
 const STICKY_RIP_DMG = 600;    // the hair-yank
 const STICKY_BALD_DMG = 350;   // already bald: just a sticky bonk
 const STICKY_RESPAWN = 25;     // seconds before the stand refills
+const QUAKE_TREE_RADIUS = 48;  // trees this close to the slam fall over
+const QUAKE_HIT_RADIUS = 14;   // rivals this close get knocked off their feet
+const QUAKE_HIT_DMG = 400;
+const TREE_WOBBLE_TIME = 1.0;  // warning time before a tree falls
+const TREE_CRUSH_DMG = 800;    // getting squished by a cotton candy tree
+
+// Every kind of lollipop in this version. Collect them all to get the Mega Lollipop.
+// The four flavour lollipops are collectibles for now; Robert can rename them or make them weapons later.
+const FLAVOURS = [
+  { id: 'rainbow', name: 'Rainbow Swirl Lollipop',  colors: ['#ff5f5f', '#ffd23f', '#5fe08a', '#5fb8ff', '#b77cff'], dot: '#ffd23f', angle: 0.45 },
+  { id: 'apple',   name: 'Sour Apple Lollipop',     colors: ['#8ff04f', '#efffd8', '#43b52a', '#efffd8'], dot: '#8ff04f', angle: 1.75 },
+  { id: 'blueraz', name: 'Blue Raspberry Lollipop', colors: ['#3fa8ff', '#e2f3ff', '#1f5fff', '#e2f3ff'], dot: '#3fa8ff', angle: 3.6 },
+  { id: 'honey',   name: 'Golden Honey Lollipop',   colors: ['#ffb21f', '#fff1c2', '#e08a00', '#fff1c2'], dot: '#ffb21f', angle: 5.1 },
+];
+const LOLLY_KINDS = [
+  { id: 'hammer', name: 'Giant Hammer Lollipop', dot: '#ff4f9a' },
+  { id: 'sticky', name: 'Pink Sticky Lollipop', dot: '#ff7ec0' },
+  ...FLAVOURS,
+];
 
 // ---------------------------------------------------------------- helpers
 function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
@@ -321,7 +341,9 @@ function makeTree(x, z, s) {
   g.rotation.set(srnd(-0.08, 0.08), srnd(0, 6), srnd(-0.08, 0.08));
   g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   scene.add(g); trees.push(g);
-  obstacles.push({ x, z, r: 0.55 * s + 0.2 });
+  const ob = { x, z, r: 0.55 * s + 0.2 };
+  obstacles.push(ob);
+  g.userData = { ob, r0: ob.r, q0: g.quaternion.clone(), len: trunkH + 2.6 * s, width: 1.5 * s, fallen: false };
 }
 const SPAWN = { x: 0, z: -6 };
 const HAMMER_SPOT = { x: 5, z: 6 };
@@ -420,6 +442,21 @@ function makeStickyMesh(scale = 1) {
   for (const [x, z, l] of [[0.18, 0.2, 1.9], [-0.22, 0.12, 2.4], [0.05, -0.3, 1.6]]) {
     const d = new T.Mesh(new T.SphereGeometry(0.06, 10, 8), dripMat); d.scale.set(1, l, 1); d.position.set(x, 1.02, z); g.add(d);
   }
+  g.scale.setScalar(scale);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+const megaSwirl = swirlTexture(['#ff4f7a', '#ffd23f', '#5fe08a', '#4fc3ff', '#b77cff', '#ffffff'], 512, 6);
+function makeMegaMesh(scale = 1) {
+  const g = new T.Group();
+  const stick = new T.Mesh(new T.CylinderGeometry(0.09, 0.1, 3.0, 12), candyMat({ map: caneTex }));
+  stick.material.map = caneTex.clone(); stick.material.map.repeat.set(2, 6);
+  stick.position.y = 1.2; g.add(stick);
+  const cap = candyMat({ map: megaSwirl, emissive: '#ffffff', emissiveMap: megaSwirl, emissiveIntensity: 0.35 });
+  const head = new T.Mesh(new T.CylinderGeometry(1.25, 1.25, 0.6, 56), [candyMat({ color: '#fff4fa', emissive: '#ff9fd0', emissiveIntensity: 0.3 }), cap, cap]);
+  head.rotation.x = Math.PI / 2; head.position.y = 3.6; g.add(head);
+  const ring = new T.Mesh(new T.TorusGeometry(1.45, 0.07, 10, 64), new T.MeshBasicMaterial({ color: '#fff3a8', transparent: true, opacity: 0.8 }));
+  ring.position.y = 3.6; ring.name = 'ring'; g.add(ring);
   g.scale.setScalar(scale);
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   return g;
@@ -587,7 +624,7 @@ for (let i = 0; i < 6; i++) {
   m.rotation.x = -Math.PI / 2; m.visible = false; scene.add(m); rings.push({ m, life: 0 });
 }
 let ringIdx = 0;
-function shockwave(pos) { const r = rings[ringIdx++ % rings.length]; r.m.position.copy(pos); r.m.position.y += 0.15; r.life = 0.5; r.m.visible = true; }
+function shockwave(pos, size = 1) { const r = rings[ringIdx++ % rings.length]; r.m.position.copy(pos); r.m.position.y += 0.15; r.life = 0.5 * Math.max(1, size * 0.6); r.max = r.life; r.size = size; r.m.visible = true; }
 
 function updateEffects(dt) {
   updateHairBits(dt);
@@ -609,8 +646,8 @@ function updateEffects(dt) {
   }
   for (const r of rings) {
     if (r.life <= 0) continue;
-    r.life -= dt; const t = 1 - r.life / 0.5;
-    r.m.scale.setScalar(1 + t * 6); r.m.material.opacity = 0.8 * (1 - t);
+    r.life -= dt; const t = 1 - r.life / (r.max || 0.5);
+    r.m.scale.setScalar(1 + t * 6 * (r.size || 1)); r.m.material.opacity = 0.8 * (1 - t);
     if (r.life <= 0) r.m.visible = false;
   }
   // drifting sugar dust
@@ -664,6 +701,8 @@ const sfx = {
   slurp: () => { tone(260, 620, 0.18, 'sine', 0.16); tone(640, 300, 0.16, 'sine', 0.1, 0.17); },
   squelch: () => { tone(190, 60, 0.22, 'sawtooth', 0.07); tone(900, 320, 0.12, 'sine', 0.12); },
   rip: () => { tone(1400, 200, 0.28, 'sawtooth', 0.09); tone(220, 1600, 0.14, 'square', 0.04, 0.06); tone(500, 1500, 0.12, 'sine', 0.15, 0.3); },
+  quake: () => { tone(70, 28, 2.6, 'sawtooth', 0.12); tone(95, 35, 2.2, 'sine', 0.4); tone(50, 25, 3.0, 'triangle', 0.3, 0.25); tone(900, 200, 0.4, 'square', 0.05); },
+  treeThud: () => { tone(400, 120, 0.25, 'triangle', 0.06); tone(110, 40, 0.45, 'sine', 0.35, 0.05); },
   candy: () => { tone(1046, 1046, 0.07, 'triangle', 0.08); tone(1568, 1568, 0.1, 'triangle', 0.08, 0.06); },
   splash: () => { tone(300, 80, 0.4, 'sawtooth', 0.05); tone(200, 60, 0.4, 'sine', 0.2); },
   pickup: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, f, 0.14, 'triangle', 0.12, i * 0.08)),
@@ -695,7 +734,8 @@ function createPlayer() {
   const crook = makeCaneMesh(2.3, 0.32, 0.065); rig.holder.add(crook);
   const hammer = makeHammerMesh(); hammer.visible = false; rig.holder.add(hammer);
   const sticky = makeStickyMesh(0.85); sticky.visible = false; rig.holder.add(sticky);
-  const p = makeEntity({ name: PLAYER_NAME, maxHp: PLAYER_HP, isPlayer: true, rig, weapons: { crook, hammer, sticky }, hasHammer: false, sticky: 0 });
+  const mega = makeMegaMesh(0.85); mega.visible = false; rig.holder.add(mega);
+  const p = makeEntity({ name: PLAYER_NAME, maxHp: PLAYER_HP, isPlayer: true, rig, weapons: { crook, hammer, sticky, mega }, hasHammer: false, sticky: 0, lollies: new Set(), hasMega: false, megaUsed: false });
   p.pos.set(SPAWN.x, 58, SPAWN.z);
   return p;
 }
@@ -766,6 +806,7 @@ function doHit(e) {
     hits.push({ o, dist });
   }
   hits.sort((a, b) => a.dist - b.dist);
+  if (e.isPlayer && e.weapon === 'mega') { earthquake(e); return; }
   if (e.isPlayer && e.weapon === 'sticky') { stickyHit(e, hits); return; }
   const list = w.multi ? hits : hits.slice(0, 1);
   const impact = e.pos.clone().addScaledVector(fwd, e.weapon === 'hammer' && e.isPlayer ? 3.0 : 1.8);
@@ -802,6 +843,168 @@ function stickyHit(e, hits) {
   if (e.sticky <= 0) e.switchTo = player.hasHammer ? 'hammer' : 'crook';
   updateWeaponUi();
 }
+// ---------- The Mega Lollipop earthquake
+const falling = [];
+let quakeT = 0;
+const dangerMat = new T.MeshBasicMaterial({ color: '#ff3f86', transparent: true, opacity: 0.3, depthWrite: false, side: T.DoubleSide });
+function earthquake(e) {
+  const c = e.pos.clone(); c.y = floorAt(c.x, c.z) + 0.2;
+  e.hasMega = false; e.megaUsed = true;
+  e.switchTo = e.hasHammer ? 'hammer' : (e.sticky > 0 ? 'sticky' : 'crook');
+  shake = 1.6; quakeT = 3.2; sfx.quake();
+  for (let i = 0; i < 4; i++) setTimeout(() => shockwave(c, 2 + i * 1.2), i * 160);
+  sprinkleBurst(c, 90, 12); puffCloud(c, '#f6dcc6', 12, 1.4);
+  showMsg('EARTHQUAKE!', 'Watch out for falling cotton candy trees! Run away from the pink zones!', 3.5);
+  feed('You slammed the Mega Lollipop! EARTHQUAKE!');
+  for (const o of entities) {
+    if (o === e || !o.alive || o.dropping) continue;
+    const dx = o.pos.x - c.x, dz = o.pos.z - c.z, d = Math.hypot(dx, dz);
+    if (d < QUAKE_HIT_RADIUS) {
+      if (d > 0.01) { o.vel.x += dx / d * 9; o.vel.z += dz / d * 9; }
+      o.vel.y += 9; o.onGround = false;
+      damage(o, QUAKE_HIT_DMG, e, 'quake');
+    }
+  }
+  for (const t of trees) {
+    const d = Math.hypot(t.position.x - c.x, t.position.z - c.z);
+    if (d < QUAKE_TREE_RADIUS && !t.userData.fallen) toppleTree(t, c, d / 22, e);
+  }
+  updateWeaponUi();
+}
+function toppleTree(tree, center, delay, by) {
+  const u = tree.userData; u.fallen = true;
+  const dir = new V3(tree.position.x - center.x, 0, tree.position.z - center.z);
+  if (dir.lengthSq() < 0.01) dir.set(1, 0, 0);
+  dir.normalize().applyAxisAngle(new V3(0, 1, 0), rnd(-0.4, 0.4));
+  const geo = new T.PlaneGeometry(u.width * 1.7, u.len); geo.rotateX(-Math.PI / 2);
+  const zone = new T.Mesh(geo, dangerMat.clone());
+  const mid = tree.position.clone().addScaledVector(dir, u.len / 2);
+  zone.position.set(mid.x, Math.max(cakeHeight(mid.x, mid.z), tree.position.y) + 0.25, mid.z);
+  zone.rotation.y = Math.atan2(dir.x, dir.z); zone.visible = false;
+  scene.add(zone);
+  falling.push({ tree, dir, axis: new V3(dir.z, 0, -dir.x), t: 0, delay, zone, by, landed: false });
+}
+const tmpQ = new T.Quaternion();
+function updateFalling(dt) {
+  if (quakeT > 0) { quakeT -= dt; shake = Math.max(shake, 0.4 * Math.min(1, quakeT)); }
+  for (let i = falling.length - 1; i >= 0; i--) {
+    const f = falling[i], u = f.tree.userData;
+    f.t += dt;
+    const t = f.t - f.delay;
+    if (t < 0) continue;
+    f.zone.visible = !f.landed;
+    let angle;
+    if (t < TREE_WOBBLE_TIME) {
+      angle = Math.sin(t * 28) * 0.07 * (t / TREE_WOBBLE_TIME);
+      f.zone.material.opacity = 0.18 + 0.22 * Math.abs(Math.sin(t * 10));
+    } else {
+      const k = Math.min(1, (t - TREE_WOBBLE_TIME) / 0.9);
+      angle = 1.47 * k * k;
+      if (k >= 1 && !f.landed) treeLands(f);
+    }
+    tmpQ.setFromAxisAngle(f.axis, angle);
+    f.tree.quaternion.copy(tmpQ).multiply(u.q0);
+    if (f.landed) falling.splice(i, 1);
+  }
+}
+function treeLands(f) {
+  const u = f.tree.userData;
+  f.landed = true; u.ob.r = 0;
+  scene.remove(f.zone); f.zone.geometry.dispose();
+  const B = f.tree.position, end = B.clone().addScaledVector(f.dir, u.len * 0.75);
+  end.y = floorAt(end.x, end.z) + 0.5;
+  puffCloud(end, '#ffd0e8', 6, 1.0); sprinkleBurst(end, 14, 5);
+  if (player && Math.hypot(player.pos.x - end.x, player.pos.z - end.z) < 30) { shake = Math.max(shake, 0.5); sfx.treeThud(); }
+  for (const o of entities) {
+    if (!o.alive || o.dropping) continue;
+    const rx = o.pos.x - B.x, rz = o.pos.z - B.z;
+    const along = rx * f.dir.x + rz * f.dir.z;
+    const side = Math.abs(rx * f.dir.z - rz * f.dir.x);
+    if (along > u.len * 0.2 && along < u.len + 0.4 && side < u.width * 0.9 + o.radius) {
+      o.squash = 1; o.flat = 0.9;
+      floatText('SQUISH!', o.pos.clone().add(new V3(0, 1.6, 0)), 'pink'); sfx.squelch();
+      damage(o, TREE_CRUSH_DMG, f.by && f.by !== o ? f.by : null, 'tree');
+    }
+  }
+}
+// Rivals try to get out of the way of a wobbling tree.
+function dodgeTrees(b, move) {
+  for (const f of falling) {
+    if (f.landed || f.t < f.delay) continue;
+    const u = f.tree.userData, B = f.tree.position;
+    const rx = b.pos.x - B.x, rz = b.pos.z - B.z;
+    const along = rx * f.dir.x + rz * f.dir.z;
+    const cross = rx * f.dir.z - rz * f.dir.x;
+    if (along > 0 && along < u.len + 1 && Math.abs(cross) < u.width + 1.4) {
+      const sgn = cross >= 0 ? 1 : -1;
+      move.set(f.dir.z * sgn, 0, -f.dir.x * sgn).multiplyScalar(b.speed + 1);
+      return true;
+    }
+  }
+  return false;
+}
+function resetTrees() {
+  for (const f of falling) { scene.remove(f.zone); f.zone.geometry.dispose(); }
+  falling.length = 0; quakeT = 0;
+  for (const t of trees) { const u = t.userData; t.quaternion.copy(u.q0); u.ob.r = u.r0; u.fallen = false; }
+}
+
+// ---------- Flavour lollipops to collect
+const flavourPickups = FLAVOURS.map(fl => {
+  let r = 0.62, x = 0, z = 0;
+  for (let k = 0; k < 40; k++) {
+    const R = islandRadius(fl.angle) * r;
+    x = Math.cos(fl.angle) * R; z = Math.sin(fl.angle) * R;
+    if (!obstacles.some(o => Math.hypot(o.x - x, o.z - z) < o.r + 2.5) && !nearStand(x, z, 6)) break;
+    r *= 0.95;
+  }
+  const g = new T.Group();
+  const lolly = makeLollipopMesh(fl.colors); lolly.scale.setScalar(1.5); g.add(lolly);
+  const beam = new T.Mesh(new T.CylinderGeometry(0.7, 0.9, 10, 24, 1, true), new T.MeshBasicMaterial({ color: fl.dot, transparent: true, opacity: 0.16, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending }));
+  beam.position.y = 5; g.add(beam);
+  g.position.set(x, cakeHeight(x, z) + 0.3, z);
+  scene.add(g);
+  return { fl, g, lolly, x, z, sparkleT: rnd(0, 0.6) };
+});
+function updateFlavours(dt) {
+  for (const f of flavourPickups) {
+    if (!f.g.visible) continue;
+    f.lolly.rotation.y += dt * 1.6; f.lolly.position.y = 0.4 + Math.sin(clock.elapsedTime * 2.2 + f.x) * 0.2;
+    f.sparkleT -= dt;
+    if (f.sparkleT <= 0 && state !== 'title') { f.sparkleT = 0.6; sprinkleBurst(f.g.position.clone().add(new V3(0, 2, 0)), 2, 2); }
+    if (player && player.alive && !player.dropping && state === 'play' && Math.hypot(player.pos.x - f.x, player.pos.z - f.z) < 2.0) {
+      f.g.visible = false; sfx.pickup();
+      sprinkleBurst(f.g.position.clone().add(new V3(0, 1.5, 0)), 40, 6);
+      collectLolly(f.fl.id);
+    }
+  }
+}
+function collectLolly(id) {
+  if (!player || player.lollies.has(id)) return;
+  player.lollies.add(id);
+  const kind = LOLLY_KINDS.find(k => k.id === id);
+  const n = player.lollies.size, total = LOLLY_KINDS.length;
+  if (id !== 'hammer' && id !== 'sticky') showMsg(`You found the ${kind.name}!`, `${n} of ${total} kinds of lollipop. Collect them all for the MEGA LOLLIPOP!`, 3);
+  updateLollyBar();
+  if (n === total && !player.hasMega && !player.megaUsed) {
+    player.hasMega = true;
+    setTimeout(() => {
+      if (!player || !player.alive || state === 'over') return;
+      if (player.swingT >= 0) player.switchTo = 'mega'; else setWeapon('mega');
+      sfx.win();
+      sprinkleBurst(player.pos.clone().add(new V3(0, 3, 0)), 80, 9);
+      showMsg('MEGA LOLLIPOP!', `You collected every kind of lollipop! ${touch.on ? 'Tap SWING' : 'Click'} to slam the ground and make an EARTHQUAKE!`, 4.5);
+      updateWeaponUi();
+    }, 1200);
+  }
+}
+function updateLollyBar() {
+  const bar = $('lollyBar'); if (!bar) return;
+  const have = player ? player.lollies : new Set();
+  bar.innerHTML = LOLLY_KINDS.map(k => `<span class="ldot${have.has(k.id) ? ' got' : ''}" style="--c:${k.dot}" title="${k.name}"></span>`).join('') +
+    `<span class="ltext">${have.size}/${LOLLY_KINDS.length}${player && player.megaUsed ? ' MEGA used' : player && player.hasMega ? ' MEGA!' : ''}</span>`;
+}
+
 // Tufts of hair fly off with a puff. Silly, not gory.
 const hairBits = [];
 const hairBitGeo = new T.SphereGeometry(0.1, 10, 8);
@@ -845,8 +1048,9 @@ function pullOffSticky(o) {
   }
 }
 
-function damage(o, amount, from) {
+function damage(o, amount, from, cause) {
   if (!o.alive) return;
+  o.lastCause = cause || (from ? 'hit' : 'storm');
   o.hp = Math.max(0, o.hp - amount);
   o.flash = 0.15; o.squash = 1;
   const head = o.pos.clone(); head.y += o.rig.headY;
@@ -867,13 +1071,13 @@ function popEntity(o, from) {
   for (let i = 0; i < n; i++) spawnCandy(o.pos.x, o.pos.z, 10, true);
   const left = entities.filter(e => e.alive).length;
   if (o.isPlayer) {
-    feed(from ? `${from.name} popped you!` : 'You got popped!');
+    feed(from ? `${from.name} popped you!` : o.lastCause === 'tree' ? 'A cotton candy tree squished you!' : 'You got popped!');
     placeShown = left + 1;
     endMatch(false);
   } else {
     if (from && from.isPlayer) { kills++; addCoins(50, center); feed(`You popped ${o.name}! +50 coins`); }
     else if (from) feed(`${from.name} popped ${o.name}`);
-    else feed(`${o.name} got lost in the Sugar Storm`);
+    else feed(o.lastCause === 'tree' ? `${o.name} got squished by a cotton candy tree` : o.lastCause === 'milk' ? `${o.name} splashed out in the milk` : `${o.name} got lost in the Sugar Storm`);
     if (player.alive && left === 1) endMatch(true);
   }
 }
@@ -931,7 +1135,7 @@ function washAshore(e) {
   for (const o of obstacles) if (Math.hypot(e.pos.x - o.x, e.pos.z - o.z) < o.r + 1) { e.pos.x *= 0.9; e.pos.z *= 0.9; }
   e.pos.y = cakeHeight(e.pos.x, e.pos.z) + 3; e.vel.set(0, 0, 0); e.inMilk = 0;
   if (e.isPlayer) showMsg('Splash!', 'The strawberry milk washed you back to shore.', 2.5);
-  damage(e, 150, null);
+  damage(e, 150, null, 'milk');
 }
 
 // ---------------------------------------------------------------- candy pickups (coins)
@@ -1004,22 +1208,22 @@ function updatePedestal(dt) {
   if (!player || !player.alive || player.dropping || state !== 'play') return;
   const near = st => st.g.visible && Math.hypot(player.pos.x - st.spot.x, player.pos.z - st.spot.z) < 2.4;
   if (!player.hasHammer && near(hammerStand)) {
-    player.hasHammer = true; hammerStand.g.visible = false; player.switchTo = null; setWeapon('hammer'); sfx.pickup();
+    player.hasHammer = true; hammerStand.g.visible = false; player.switchTo = null; setWeapon('hammer'); sfx.pickup(); collectLolly('hammer');
     sprinkleBurst(hammerStand.g.position.clone().add(new V3(0, 2, 0)), 50, 7);
-    showMsg('You found the Giant Hammer Lollipop!', touch.on ? 'Tap SWING to smash. Tap the swap button to change weapons.' : 'Click to SMASH. Press 1, 2 or 3 to swap weapons.', 3.5);
+    showMsg('You found the Giant Hammer Lollipop!', touch.on ? 'Tap SWING to smash. Tap the swap button to change weapons.' : 'Click to SMASH. Press 1 to 4 to swap weapons.', 3.5);
     updateWeaponUi();
   }
   if (player.sticky < STICKY_PER_PICKUP && near(stickyStand)) {
-    player.sticky = STICKY_PER_PICKUP; stickyStand.g.visible = false; stickyStand.respawn = STICKY_RESPAWN;
+    player.sticky = STICKY_PER_PICKUP; stickyStand.g.visible = false; stickyStand.respawn = STICKY_RESPAWN; collectLolly('sticky');
     player.switchTo = null; setWeapon('sticky'); sfx.pickup();
     sprinkleBurst(stickyStand.g.position.clone().add(new V3(0, 2, 0)), 50, 7);
     showMsg(`You found ${STICKY_PER_PICKUP} Pink Sticky Lollipops!`, 'Lick one and stick it in a rival\'s hair. When they pull it off... YANK!', 4);
     updateWeaponUi();
   }
 }
-const WEAPON_ORDER = ['crook', 'hammer', 'sticky'];
-const SHORT_NAME = { crook: 'Crook', hammer: 'Hammer', sticky: 'Sticky' };
-function hasWeapon(w) { return w === 'crook' || (w === 'hammer' && player.hasHammer) || (w === 'sticky' && player.sticky > 0); }
+const WEAPON_ORDER = ['crook', 'hammer', 'sticky', 'mega'];
+const SHORT_NAME = { crook: 'Crook', hammer: 'Hammer', sticky: 'Sticky', mega: 'MEGA' };
+function hasWeapon(w) { return w === 'crook' || (w === 'hammer' && player.hasHammer) || (w === 'sticky' && player.sticky > 0) || (w === 'mega' && player.hasMega); }
 function setWeapon(w) {
   if (!player || !hasWeapon(w) || player.swingT >= 0) return;
   player.weapon = w;
@@ -1038,6 +1242,10 @@ function updateWeaponUi() {
   $('slot3').classList.toggle('active', player.weapon === 'sticky');
   $('slot2').classList.toggle('locked', !player.hasHammer);
   $('slot3').classList.toggle('locked', player.sticky <= 0);
+  $('slot4').classList.toggle('active', player.weapon === 'mega');
+  $('slot4').classList.toggle('locked', !player.hasMega);
+  $('megaState').textContent = player.megaUsed ? '(used)' : '';
+  updateLollyBar();
   $('stickyCount').textContent = player.sticky > 0 ? `x${player.sticky}` : '';
   $('btnSwap').classList.toggle('locked', WEAPON_ORDER.filter(hasWeapon).length < 2);
   $('btnSwapLabel').textContent = SHORT_NAME[player.weapon] + (player.weapon === 'sticky' ? ` x${player.sticky}` : '');
@@ -1090,6 +1298,7 @@ window.addEventListener('keydown', e => {
     if (e.code === 'Digit1') setWeapon('crook');
     if (e.code === 'Digit2') setWeapon('hammer');
     if (e.code === 'Digit3') setWeapon('sticky');
+    if (e.code === 'Digit4') setWeapon('mega');
     if (e.code === 'KeyQ') cycleWeapon();
     if (e.code === 'KeyP') pause();
     if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
@@ -1203,6 +1412,8 @@ function startMatch() {
   player = createPlayer();
   entities = [player, ...RIVALS.map(createBot)];
   hammerStand.g.visible = true; stickyStand.g.visible = true; stickyStand.respawn = 0;
+  resetTrees();
+  for (const f of flavourPickups) f.g.visible = true;
   for (const h of hairBits) scene.remove(h.m);
   hairBits.length = 0;
   setWeapon('crook');
@@ -1274,6 +1485,7 @@ function updateHud(dt) {
   mm.fillStyle = 'rgba(255,170,215,0.9)';
   for (const t of trees) { mm.beginPath(); mm.arc(t.position.x * s, t.position.z * s, 3, 0, 7); mm.fill(); }
   if (zone.r < 99) { mm.beginPath(); mm.arc(0, 0, zone.r * s, 0, 7); mm.strokeStyle = '#a24ad8'; mm.lineWidth = 4; mm.stroke(); }
+  for (const f of flavourPickups) if (f.g.visible) { mm.fillStyle = f.fl.dot; mm.beginPath(); mm.arc(f.x * s, f.z * s, 5, 0, 7); mm.fill(); mm.strokeStyle = '#fff'; mm.lineWidth = 1.5; mm.stroke(); }
   if (stickyStand.g.visible) { mm.fillStyle = '#ff5fae'; mm.beginPath(); mm.arc(STICKY_SPOT.x * s, STICKY_SPOT.z * s, 7, 0, 7); mm.fill(); mm.strokeStyle = '#fff'; mm.lineWidth = 2; mm.stroke(); }
   if (pedestal.visible) { mm.fillStyle = '#ffcf3f'; mm.beginPath(); mm.arc(HAMMER_SPOT.x * s, HAMMER_SPOT.z * s, 7, 0, 7); mm.fill(); mm.strokeStyle = '#fff'; mm.lineWidth = 2; mm.stroke(); }
   mm.translate(player.pos.x * s, player.pos.z * s); mm.rotate(-camYaw);
@@ -1301,7 +1513,9 @@ function animateRig(e, dt, moving) {
   const walk = moving && e.onGround ? Math.abs(Math.sin(clock.elapsedTime * 11)) * 0.08 : 0;
   const sq = Math.sin(e.squash * Math.PI) * 0.2;
   e.rig.body.position.y = walk;
-  e.rig.body.scale.set(1 + sq, 1 - sq, 1 + sq);
+  e.flat = Math.max(0, (e.flat || 0) - dt);
+  const fy = e.flat > 0 ? lerp(1, 0.35, Math.min(1, e.flat / 0.3)) : 1;
+  e.rig.body.scale.set((1 + sq) * (2 - fy * 0.8 - 0.2), (1 - sq) * fy, (1 + sq) * (2 - fy * 0.8 - 0.2));
   // flash when hit
   e.flash = Math.max(0, e.flash - dt);
   const glow = e.flash > 0 ? 0.6 : 0;
@@ -1315,6 +1529,7 @@ function animateRig(e, dt, moving) {
 function updatePlayer(dt) {
   const p = player;
   if (!p.alive) return;
+  if (p.weapons.mega.visible) p.weapons.mega.getObjectByName('ring').rotation.z += dt * 2;
   if (keys.ArrowLeft) camYaw += 2.2 * dt;
   if (keys.ArrowRight) camYaw -= 2.2 * dt;
   if (keys.ArrowUp) camPitch = clamp(camPitch - 1.2 * dt, -0.35, 1.15);
@@ -1384,6 +1599,7 @@ function updateBot(b, dt) {
   const d = dir.length();
   const move = new V3();
   if (d > stop) move.copy(dir).divideScalar(d).multiplyScalar(b.dropping ? 9 : (b.target ? b.speed + 0.5 : b.speed));
+  if (!b.dropping) dodgeTrees(b, move);
   if (b.stuck) {
     move.multiplyScalar(0.45);
     b.stuck.t -= dt;
@@ -1441,7 +1657,7 @@ function frame() {
     for (const e of entities) if (!e.isPlayer && e.alive) { physics(e, new V3(), dt); animateRig(e, dt, false); }
   }
   if (state !== 'paused') {
-    updateCandies(dt); updatePedestal(dt); updateEffects(dt);
+    updateCandies(dt); updatePedestal(dt); updateFlavours(dt); updateFalling(dt); updateEffects(dt);
     seaMesh.material.bumpMap.offset.x += dt * 0.01;
   }
   updateCamera(dt);
@@ -1463,5 +1679,5 @@ sun.position.copy(SUN_OFFSET);
 requestAnimationFrame(frame);
 
 // Small hook for automated testing.
-window.__candyWar = { get camYaw() { return camYaw; }, get player() { return player; }, get entities() { return entities; }, get state() { return state; }, damage, setWeapon };
+window.__candyWar = { collectLolly, get trees() { return trees; }, get falling() { return falling; }, get camYaw() { return camYaw; }, get player() { return player; }, get entities() { return entities; }, get state() { return state; }, damage, setWeapon };
 })();
