@@ -39,6 +39,7 @@ It works on a computer (keyboard and mouse) and on phones and tablets (touch con
 - **Pip the Candy Shepherdess**, the Bo Peep-style starting character, with **4,320 health**. Her shepherd's crook is a candy cane, and it is her starting weapon.
 - **The Giant Hammer Lollipop**, waiting on a glowing cake stand near where you land. It hits hard, hits everyone in front of you, and makes the ground shake.
 - **The Pink Sticky Lollipop**, on a pink cake stand on top of the hill (a pink dot on the minimap). You get 3 at a time, and the stand refills after 25 seconds. Lick one (slurp!) and stick it in a rival's hair. While it's stuck they slow down and can't attack because they're busy trying to pull it off. After a couple of seconds they yank it off and their hair flies away in a puff (600 damage), and they stay bald for the rest of the match. No blood, just weird. Sticking one on someone who's already bald just goes *boing* (350 damage).
+  - **Rivals can do it to you too!** Each rival starts with one sticky lollipop. Listen for a *slurp* and watch for "Slurp!" above a rival: that's your warning to get away. If one gets stuck in Pip's hair, she slows down and can't swing. Click or press **E** fast (on a phone, tap **SWING** fast) to pull it off sooner. When it comes off, Pip's hair comes with it (600 damage), and she stays bald for the rest of the match. Rivals use them on each other too.
 - **The Mega Lollipop and the earthquake.** There are 6 kinds of lollipop to collect: the Giant Hammer Lollipop, the Pink Sticky Lollipop and four flavour lollipops hidden around the island (Rainbow Swirl, Sour Apple, Blue Raspberry and Golden Honey, shown as coloured dots on the minimap). The row of dots at the top of the screen shows which ones you have. Collect all 6 and you get the **Mega Lollipop**. Swing it to slam the ground and start an **earthquake**:
   - the ground shakes, and rivals close by are knocked off their feet (400 damage)
   - every cotton candy tree nearby wobbles and then falls over, the closest ones first
@@ -54,7 +55,6 @@ It works on a computer (keyboard and mouse) and on phones and tablets (touch con
 ## Not built yet (from the design document)
 
 - More lollipop weapons (the four flavour lollipops could become weapons)
-- Rivals can't use the Pink Sticky Lollipop on you yet
 - The other ~98 characters, plus unlocking them with coins (with a confirm step and a try-before-you-buy test)
 - Real online multiplayer. The rivals in this version are computer players.
 

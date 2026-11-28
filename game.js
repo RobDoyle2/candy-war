@@ -41,6 +41,9 @@ const STICKY_STUCK_TIME = 2.6; // seconds before a rival pulls it off
 const STICKY_RIP_DMG = 600;    // the hair-yank
 const STICKY_BALD_DMG = 350;   // already bald: just a sticky bonk
 const STICKY_RESPAWN = 25;     // seconds before the stand refills
+const RIVAL_STICKY = 1;        // sticky lollipops each rival starts with
+const RIVAL_STICKY_CHANCE = 0.3; // chance a rival uses one instead of a normal swing
+const WIGGLE_FREE = 0.3;       // seconds knocked off the stuck timer each time you press to pull
 const QUAKE_TREE_RADIUS = 48;  // trees this close to the slam fall over
 const QUAKE_HIT_RADIUS = 14;   // rivals this close get knocked off their feet
 const QUAKE_HIT_DMG = 400;
@@ -751,10 +754,12 @@ function createBot(def, i) {
     weaponMesh = makeLollipopMesh([c, '#ffffff', ['#ffe066', '#5fcfff', '#ff5f9a'][i % 3], '#ffffff']);
   }
   rig.holder.add(weaponMesh);
+  const stickyMesh = makeStickyMesh(0.7); stickyMesh.visible = false; rig.holder.add(stickyMesh);
   const tag = makeNameTag(def.name);
   tag.sprite.position.y = rig.headY + 0.35; rig.root.add(tag.sprite);
   const b = makeEntity({
     name: def.name, maxHp: def.hp, isPlayer: false, rig, tag,
+    weaponMesh, stickyMesh, sticky: RIVAL_STICKY, usingSticky: false,
     botDmg: Math.round(rnd(90, 140) / 10) * 10, botCd: rnd(1.6, 2.2), speed: rnd(5.2, 6.2),
     umbrellaTex: stripeTexture('#ffffff', '#' + new T.Color(def.color).getHexString(), 2),
   });
@@ -766,15 +771,20 @@ function createBot(def, i) {
   return b;
 }
 
-function weaponDef(e) { return e.isPlayer ? WEAPONS[e.weapon] : WEAPONS.bot; }
+function weaponDef(e) { return e.isPlayer ? WEAPONS[e.weapon] : (e.usingSticky ? WEAPONS.sticky : WEAPONS.bot); }
+function isStickySwing(e) { return e.isPlayer ? e.weapon === 'sticky' : e.usingSticky; }
 
 function startSwing(e) {
   const w = weaponDef(e);
   if (e.swingT >= 0 || e.cd > 0 || e.dropping || !e.alive) return;
   e.swingT = 0; e.hitDone = false; e.cd = e.isPlayer ? w.cd : e.botCd;
-  if (e.isPlayer && e.weapon === 'sticky') {
-    sfx.slurp();
-    setTimeout(() => { if (e.alive) floatText('Slurp!', e.pos.clone().add(new V3(0, 2.5, 0)), 'pink'); }, 200);
+  if (isStickySwing(e)) {
+    // the "Slurp!" is also your warning that a rival is about to stick one on you
+    const near = e.isPlayer || (player && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) < 25);
+    if (near) {
+      sfx.slurp();
+      setTimeout(() => { if (e.alive) floatText('Slurp!', e.pos.clone().add(new V3(0, 2.5, 0)), 'pink'); }, 200);
+    }
   } else if (e.isPlayer) sfx.swing();
 }
 // Lick pose: bring the lollipop up to the face, wiggle, then push it forward onto a rival's head.
@@ -807,7 +817,7 @@ function doHit(e) {
   }
   hits.sort((a, b) => a.dist - b.dist);
   if (e.isPlayer && e.weapon === 'mega') { earthquake(e); return; }
-  if (e.isPlayer && e.weapon === 'sticky') { stickyHit(e, hits); return; }
+  if (isStickySwing(e)) { stickyHit(e, hits); return; }
   const list = w.multi ? hits : hits.slice(0, 1);
   const impact = e.pos.clone().addScaledVector(fwd, e.weapon === 'hammer' && e.isPlayer ? 3.0 : 1.8);
   impact.y = floorAt(impact.x, impact.z) + 0.3;
@@ -827,9 +837,10 @@ function doHit(e) {
 
 function stickyHit(e, hits) {
   const head = e.pos.clone().add(new V3(0, 2.4, 0));
-  const target = hits.length ? hits[0].o : null;
-  if (!target) { floatText('Missed! Get closer', head, 'me'); return; }
-  if (target.stuck) { floatText('Already sticky!', head, 'me'); return; }
+  let target = hits.length ? hits[0].o : null;
+  if (!e.isPlayer && e.target && hits.some(h => h.o === e.target)) target = e.target;
+  if (!target) { if (e.isPlayer) floatText('Missed! Get closer', head, 'me'); return; }
+  if (target.stuck) { if (e.isPlayer) floatText('Already sticky!', head, 'me'); return; }
   e.sticky--;
   const m = makeStickyMesh(0.55);
   m.rotation.set(Math.PI, 0, rnd(-0.35, 0.35));       // upside down: the sticky ball sits in their hair
@@ -839,9 +850,21 @@ function stickyHit(e, hits) {
   const th = target.pos.clone(); th.y += target.rig.headTop + 0.3;
   floatText('STUCK!', th, 'pink'); sfx.squelch();
   sprinkleBurst(th, 10, 3);
-  feed(`You stuck a lollipop in ${target.name}'s hair!`);
-  if (e.sticky <= 0) e.switchTo = player.hasHammer ? 'hammer' : 'crook';
-  updateWeaponUi();
+  if (e.isPlayer) {
+    feed(`You stuck a lollipop in ${target.name}'s hair!`);
+    if (e.sticky <= 0) e.switchTo = player.hasHammer ? 'hammer' : 'crook';
+    updateWeaponUi();
+  } else if (target.isPlayer) {
+    feed(`${e.name} stuck a lollipop in your hair!`);
+    showMsg('A sticky lollipop is stuck in your hair!', touch.on ? 'Tap SWING fast to pull it off!' : 'Click or press E fast to pull it off!', 2.5);
+  } else feed(`${e.name} stuck a lollipop in ${target.name}'s hair`);
+}
+// Pressing fast helps you pull a sticky lollipop out of your hair sooner. It still takes your hair, though!
+function wiggleFree() {
+  if (!player || !player.alive || !player.stuck || state !== 'play') return;
+  player.stuck.t -= WIGGLE_FREE; player.squash = 0.6;
+  floatText('Pull!', player.pos.clone().add(new V3(rnd(-0.4, 0.4), 2.6, 0)), 'me');
+  tone(500 + rnd(0, 200), 300, 0.08, 'triangle', 0.06);
 }
 // ---------- The Mega Lollipop earthquake
 const falling = [];
@@ -1040,7 +1063,8 @@ function pullOffSticky(o) {
     for (const h of o.rig.hair) h.visible = false;
     hairFly(o); sfx.rip();
     floatText('YANK!', head.clone().add(new V3(0, 0.5, 0)), 'pink');
-    if (st.from && st.from.isPlayer) feed(`Yank! ${o.name} pulled it off and their hair came too!`);
+    if (o.isPlayer) showMsg('YANK!', 'Your hair came off with the lollipop! Pip is bald for the rest of the match.', 3);
+    else if (st.from && st.from.isPlayer) feed(`Yank! ${o.name} pulled it off and their hair came too!`);
     damage(o, STICKY_RIP_DMG, st.from);
   } else {
     floatText('Boing!', head.clone().add(new V3(0, 0.5, 0)), 'pink'); sfx.bonk();
@@ -1303,13 +1327,14 @@ window.addEventListener('keydown', e => {
     if (e.code === 'KeyP') pause();
     if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
   }
+  if (e.code === 'KeyE' && !e.repeat) wiggleFree();
   if (e.code === 'KeyM') muted = !muted;
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseDown = false; });
 canvas.addEventListener('mousedown', e => {
   if (state !== 'play') return;
-  if (e.button === 0) mouseDown = true;
+  if (e.button === 0) { if (player && player.stuck) wiggleFree(); else mouseDown = true; }
   if (e.button === 2) rightDown = true;
   if (!locked) requestLock();
 });
@@ -1388,7 +1413,7 @@ function holdButton(id, onDown, onUp) {
   el.addEventListener('touchend', up, { passive: false });
   el.addEventListener('touchcancel', up, { passive: false });
 }
-holdButton('btnSwing', () => { touch.attack = true; }, () => { touch.attack = false; });
+holdButton('btnSwing', () => { if (player && player.stuck) wiggleFree(); else touch.attack = true; }, () => { touch.attack = false; });
 holdButton('btnJump', () => { touch.jump = true; }, () => { touch.jump = false; });
 holdButton('btnSwap', () => { if (state === 'play' && player) cycleWeapon(); });
 holdButton('btnPause', () => pause());
@@ -1501,10 +1526,14 @@ function animateRig(e, dt, moving) {
   if (e.swingT >= 0) {
     e.swingT += dt / w.dur;
     if (!e.hitDone && e.swingT >= w.strike) { e.hitDone = true; doHit(e); }
-    if (e.swingT >= 1) { e.swingT = -1; if (e.switchTo) { const sw = e.switchTo; e.switchTo = null; setWeapon(sw); } }
+    if (e.swingT >= 1) {
+      e.swingT = -1;
+      if (e.switchTo) { const sw = e.switchTo; e.switchTo = null; setWeapon(sw); }
+      if (e.usingSticky) { e.usingSticky = false; e.weaponMesh.visible = true; e.stickyMesh.visible = false; }
+    }
   }
   const t = e.swingT;
-  if (t >= 0 && e.isPlayer && e.weapon === 'sticky') { const a = stickyPose(t, w); e.rig.arm.rotation.x = a.x; e.rig.arm.rotation.z = a.z; }
+  if (t >= 0 && isStickySwing(e)) { const a = stickyPose(t, w); e.rig.arm.rotation.x = a.x; e.rig.arm.rotation.z = a.z; }
   else { e.rig.arm.rotation.x = t >= 0 ? armAngle(t, w) : -0.5 + Math.sin(clock.elapsedTime * 2 + e.maxHp) * 0.05; e.rig.arm.rotation.z = 0; }
   e.rig.body.rotation.x = t >= 0 && t > w.wind ? 0.12 : 0;
   e.rig.body.rotation.z = e.stuck ? Math.sin(clock.elapsedTime * 22) * 0.14 : 0;
@@ -1545,7 +1574,12 @@ function updatePlayer(dt) {
   const running = keys.ShiftLeft || keys.ShiftRight || (touch.stickId !== null && amount > 0.92);
   const speed = p.dropping ? 10 : (running ? 11 : 7.5);
   move.multiplyScalar(speed);
-  if ((mouseDown || touch.attack) && !p.dropping && p.swingT < 0 && p.cd <= 0) { p.aimYaw = aimHelp(p); p.yaw = p.aimYaw; startSwing(p); }
+  if (p.stuck) {
+    move.multiplyScalar(0.45);
+    p.stuck.t -= dt;
+    if (p.stuck.t <= 0) pullOffSticky(p);
+  }
+  if ((mouseDown || touch.attack) && !p.stuck && !p.dropping && p.swingT < 0 && p.cd <= 0) { p.aimYaw = aimHelp(p); p.yaw = p.aimYaw; startSwing(p); }
   if (p.swingT >= 0) p.yaw = angLerp(p.yaw, p.aimYaw, Math.min(1, dt * 15));
   else if (moving) p.yaw = angLerp(p.yaw, Math.atan2(move.x, move.z), Math.min(1, dt * 12));
   if ((keys.Space || touch.jump) && p.onGround && !p.dropping) { p.vel.y = 11; p.onGround = false; touch.jump = false; }
@@ -1613,7 +1647,10 @@ function updateBot(b, dt) {
   else if (moving) b.yaw = angLerp(b.yaw, Math.atan2(move.x, move.z), Math.min(1, dt * 8));
   if (b.target && !b.dropping && !b.stuck && d < WEAPONS.bot.range + b.target.radius - 0.2 && b.cd <= 0) {
     const facing = forwardOf(b.yaw).dot(dir.clone().normalize());
-    if (facing > 0.6) startSwing(b);
+    if (facing > 0.6) {
+      if (b.sticky > 0 && !b.target.stuck && Math.random() < RIVAL_STICKY_CHANCE) { b.usingSticky = true; b.weaponMesh.visible = false; b.stickyMesh.visible = true; }
+      startSwing(b);
+    }
   }
   // hop over small bumps if stuck
   if (moving && b.onGround && b.vel.lengthSq() < 0.5 && Math.random() < dt * 2) b.vel.y = 10;
