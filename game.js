@@ -89,9 +89,9 @@ const RIVAL_STICKY = 1;        // sticky lollipops each rival starts with
 const RIVAL_STICKY_CHANCE = 0.3; // chance a rival uses one instead of a normal swing
 const RIVAL_FLAVOUR_USES = 2;   // each rival carries one random flavour lollipop with this many uses
 const RIVAL_FLAVOUR_CHANCE = 0.25; // chance a rival uses it instead of a normal swing
-// Rivals carry the newer lollipops (Bubblegum, Fizzy Cola) more often, with more uses, and use them more.
-const RIVAL_FLAVOUR_WEIGHT = { rainbow: 1, apple: 1, blueraz: 1, honey: 1, bubble: 3, fizz: 3, mint: 1, pop: 1, ghost: 0 };  // 0 = rivals never carry it
-const RIVAL_NEW_FLAVOURS = ['bubble', 'fizz'];
+// Rivals carry the newer lollipops (Bubblegum, Fizzy Cola, Peppermint Swirl, Popping Candy) more often, with more uses, and use them more.
+const RIVAL_FLAVOUR_WEIGHT = { rainbow: 1, apple: 1, blueraz: 1, honey: 1, bubble: 3, fizz: 3, mint: 4, pop: 4, ghost: 0 };  // 0 = rivals never carry it
+const RIVAL_NEW_FLAVOURS = ['bubble', 'fizz', 'mint', 'pop'];
 const RIVAL_NEW_USES = 4;
 const RIVAL_NEW_CHANCE = 0.4;
 const BREAK_FREE = 0.3;        // seconds of freeze knocked off each time you press to break the ice
@@ -866,10 +866,10 @@ function createBot(def, i) {
 }
 
 function pickRivalFlavour() {
-  const total = FLAVOURS.reduce((t, f) => t + (RIVAL_FLAVOUR_WEIGHT[f.id] || 1), 0);
+  const total = FLAVOURS.reduce((t, f) => t + (RIVAL_FLAVOUR_WEIGHT[f.id] ?? 1), 0);
   let r = Math.random() * total;
-  for (const f of FLAVOURS) { r -= RIVAL_FLAVOUR_WEIGHT[f.id] || 1; if (r <= 0) return f; }
-  return FLAVOURS[FLAVOURS.length - 1];
+  for (const f of FLAVOURS) { const wgt = RIVAL_FLAVOUR_WEIGHT[f.id] ?? 1; if (wgt <= 0) continue; r -= wgt; if (r <= 0) return f; }
+  return FLAVOURS.find(f => (RIVAL_FLAVOUR_WEIGHT[f.id] ?? 1) > 0);
 }
 function weaponDef(e) { return e.isPlayer ? WEAPONS[e.weapon] : (e.usingSticky ? WEAPONS.sticky : e.usingFlavour ? WEAPONS[e.usingFlavour] : WEAPONS.bot); }
 // Which flavour power this swing has (player or rival), or null.
