@@ -15,6 +15,7 @@ const PLAYER_HP = 4320;
 const WEAPONS = {
   crook:  { name: 'Candy Cane Crook',      dmg: 260, range: 3.4, cd: 0.55, dur: 0.42, wind: 0.38, strike: 0.6, knock: 7,  multi: false },
   hammer: { name: 'Giant Hammer Lollipop', dmg: 820, range: 4.4, cd: 1.10, dur: 0.78, wind: 0.46, strike: 0.6, knock: 17, multi: true },
+  sticky: { name: 'Pink Sticky Lollipop',  dmg: 0,   range: 3.6, cd: 0.90, dur: 0.85, wind: 0.52, strike: 0.68, knock: 0, multi: false },
   bot:    { name: 'Lollipop',              dmg: 120, range: 3.0, cd: 1.80, dur: 0.55, wind: 0.45, strike: 0.62, knock: 6, multi: false },
 };
 
@@ -34,6 +35,11 @@ const SEA = -18;            // height of the strawberry-milk sea
 const CLIFF_BOTTOM = -26;
 const GRAVITY = 30;
 const STORM_DPS = 50;
+const STICKY_PER_PICKUP = 3;   // sticky lollipops you get from the cake stand
+const STICKY_STUCK_TIME = 2.6; // seconds before a rival pulls it off
+const STICKY_RIP_DMG = 600;    // the hair-yank
+const STICKY_BALD_DMG = 350;   // already bald: just a sticky bonk
+const STICKY_RESPAWN = 25;     // seconds before the stand refills
 
 // ---------------------------------------------------------------- helpers
 function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
@@ -319,10 +325,12 @@ function makeTree(x, z, s) {
 }
 const SPAWN = { x: 0, z: -6 };
 const HAMMER_SPOT = { x: 5, z: 6 };
+const STICKY_SPOT = { x: -31, z: 25 }; // on top of the hill
+const nearStand = (x, z, d) => Math.hypot(x - HAMMER_SPOT.x, z - HAMMER_SPOT.z) < d || Math.hypot(x - STICKY_SPOT.x, z - STICKY_SPOT.z) < d;
 for (let i = 0, tries = 0; i < 46 && tries < 2000; tries++) {
   const th = srnd(0, Math.PI * 2), r = Math.sqrt(srnd(0.02, 1)) * (islandRadius(th) - 7);
   const x = Math.cos(th) * r, z = Math.sin(th) * r;
-  if (Math.hypot(x - SPAWN.x, z - SPAWN.z) < 9 || Math.hypot(x - HAMMER_SPOT.x, z - HAMMER_SPOT.z) < 6) continue;
+  if (Math.hypot(x - SPAWN.x, z - SPAWN.z) < 9 || nearStand(x, z, 6)) continue;
   if (obstacles.some(o => Math.hypot(o.x - x, o.z - z) < 6)) continue;
   makeTree(x, z, srnd(0.85, 1.35)); i++;
 }
@@ -333,7 +341,7 @@ const crystalMats = ['#c9a6ff', '#9fe6ff', '#ffc27a', '#ff9fd0'].map(c =>
 for (let i = 0, tries = 0; i < 12 && tries < 800; tries++) {
   const th = srnd(0, Math.PI * 2), r = Math.sqrt(srnd(0.05, 1)) * (islandRadius(th) - 8);
   const x = Math.cos(th) * r, z = Math.sin(th) * r;
-  if (Math.hypot(x - SPAWN.x, z - SPAWN.z) < 10 || obstacles.some(o => Math.hypot(o.x - x, o.z - z) < 7)) continue;
+  if (Math.hypot(x - SPAWN.x, z - SPAWN.z) < 10 || nearStand(x, z, 6) || obstacles.some(o => Math.hypot(o.x - x, o.z - z) < 7)) continue;
   const g = new T.Group(); const mat = crystalMats[i % crystalMats.length];
   for (let k = 0; k < 5; k++) {
     const c = new T.Mesh(new T.OctahedronGeometry(1, 0), mat);
@@ -352,7 +360,7 @@ const gumdropGeo = new T.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 
     for (let t = 0; t < 200 && !ok; t++) {
       const th = srnd(0, Math.PI * 2), r = Math.sqrt(srnd(0.05, 1)) * (islandRadius(th) - 6);
       x = Math.cos(th) * r; z = Math.sin(th) * r;
-      ok = Math.hypot(x - SPAWN.x, z - SPAWN.z) > 10 && !obstacles.some(o => Math.hypot(o.x - x, o.z - z) < 6);
+      ok = Math.hypot(x - SPAWN.x, z - SPAWN.z) > 10 && !nearStand(x, z, 5) && !obstacles.some(o => Math.hypot(o.x - x, o.z - z) < 6);
     }
     if (!ok) continue;
     const s = srnd(1.4, 2.4);
@@ -401,6 +409,21 @@ function makeHammerMesh() {
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   return g;
 }
+const stickySwirl = swirlTexture(['#ff4fa3', '#ffc6e2', '#ff2a8a', '#ffe0f0'], 256, 5);
+function makeStickyMesh(scale = 1) {
+  const g = new T.Group();
+  const stick = new T.Mesh(new T.CylinderGeometry(0.045, 0.05, 1.3, 10), candyMat({ color: '#fbf7f0', roughness: 0.5, clearcoat: 0.3 }));
+  stick.position.y = 0.55; g.add(stick);
+  const wet = candyMat({ map: stickySwirl, roughness: 0.04, clearcoatRoughness: 0.02, emissive: '#ff4fa0', emissiveIntensity: 0.14 });
+  const ball = new T.Mesh(new T.SphereGeometry(0.42, 32, 24), wet); ball.position.y = 1.35; g.add(ball);
+  const dripMat = candyMat({ color: '#ff6fb5', roughness: 0.03, transparent: true, opacity: 0.9, emissive: '#ff4fa0', emissiveIntensity: 0.15 });
+  for (const [x, z, l] of [[0.18, 0.2, 1.9], [-0.22, 0.12, 2.4], [0.05, -0.3, 1.6]]) {
+    const d = new T.Mesh(new T.SphereGeometry(0.06, 10, 8), dripMat); d.scale.set(1, l, 1); d.position.set(x, 1.02, z); g.add(d);
+  }
+  g.scale.setScalar(scale);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
 function makeLollipopMesh(colors) {
   const g = new T.Group();
   const stick = new T.Mesh(new T.CylinderGeometry(0.04, 0.045, 1.4, 8), candyMat({ color: '#fbf7f0', roughness: 0.5 }));
@@ -444,8 +467,9 @@ function makeGirl(p) {
   }
   const head = new T.Mesh(new T.SphereGeometry(0.3, 24, 18), skin); head.position.y = 1.86; head.scale.set(1, 1.04, 1); body.add(head);
   const hair = new T.Mesh(new T.SphereGeometry(0.325, 24, 18), hairM); hair.position.set(0, 1.92, -0.07); body.add(hair);
+  const hairList = [hair];
   for (const s of [-1, 1]) {
-    for (let k = 0; k < 3; k++) { const c = new T.Mesh(new T.SphereGeometry(0.095, 10, 8), hairM); c.position.set(s * (0.3 - k * 0.02), 1.78 - k * 0.13, -0.06 - k * 0.02); body.add(c); }
+    for (let k = 0; k < 3; k++) { const c = new T.Mesh(new T.SphereGeometry(0.095, 10, 8), hairM); c.position.set(s * (0.3 - k * 0.02), 1.78 - k * 0.13, -0.06 - k * 0.02); body.add(c); hairList.push(c); }
     const eye = new T.Mesh(new T.SphereGeometry(0.048, 10, 8), dark); eye.position.set(s * 0.1, 1.88, 0.27); eye.scale.set(1, 1.3, 0.6); body.add(eye);
     const shine = new T.Mesh(new T.SphereGeometry(0.014, 6, 4), new T.MeshBasicMaterial({ color: '#ffffff' })); shine.position.set(s * 0.1 + 0.015, 1.9, 0.3); body.add(shine);
     const cheek = new T.Mesh(new T.SphereGeometry(0.05, 10, 8), M({ color: '#ff9ab8', roughness: 0.8 })); cheek.position.set(s * 0.17, 1.79, 0.23); cheek.scale.set(1, 0.6, 0.4); body.add(cheek);
@@ -458,13 +482,13 @@ function makeGirl(p) {
     for (const s of [-1, 1]) { const bow = new T.Mesh(new T.ConeGeometry(0.08, 0.2, 8), accent); bow.rotation.z = s * Math.PI / 2; bow.position.set(s * 0.12, 2.2, -0.33); body.add(bow); }
   } else {
     const bowMat = M({ color: p.accent });
-    for (const s of [-1, 1]) { const bow = new T.Mesh(new T.ConeGeometry(0.1, 0.24, 8), bowMat); bow.rotation.z = s * Math.PI / 2; bow.position.set(s * 0.14, 2.22, -0.05); body.add(bow); }
+    for (const s of [-1, 1]) { const bow = new T.Mesh(new T.ConeGeometry(0.1, 0.24, 8), bowMat); bow.rotation.z = s * Math.PI / 2; bow.position.set(s * 0.14, 2.22, -0.05); body.add(bow); hairList.push(bow); }
   }
   const leftArm = new T.Group(); leftArm.position.set(-0.28, 1.5, 0); leftArm.rotation.z = -0.25; body.add(leftArm);
   const la = new T.Mesh(new T.CylinderGeometry(0.065, 0.075, 0.55, 8), skin); la.position.y = -0.27; leftArm.add(la);
   const rig = addArmRig(body, new V3(0.28, 1.5, 0), skin, skin);
   root.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
-  return { root, body, arm: rig.pivot, holder: rig.holder, mats, headY: 2.3 };
+  return { root, body, arm: rig.pivot, holder: rig.holder, mats, headY: 2.3, headTop: p.bonnet ? 2.12 : 2.18, hair: hairList, hairColor: p.hair };
 }
 
 function makeGummy(def) {
@@ -484,10 +508,16 @@ function makeGummy(def) {
     const foot = new T.Mesh(new T.SphereGeometry(0.17, 12, 10), mat); foot.scale.set(1, 0.6, 1.3); foot.position.set(s * 0.2, 0.08, 0.06); root.add(foot);
   }
   const smile = new T.Mesh(new T.TorusGeometry(0.09, 0.016, 6, 12, Math.PI), dark); smile.rotation.z = Math.PI; smile.position.set(0, 1.62, 0.35); body.add(smile);
+  // a little tuft of cotton-candy hair on top
+  const tuftMat = fluffMats[Math.floor(rnd(0, fluffMats.length))];
+  const hairList = [];
+  for (const [x, y, z, r] of [[0, 2.08, 0.02, 0.15], [-0.11, 2.04, -0.04, 0.11], [0.11, 2.04, -0.05, 0.11], [0.02, 2.17, -0.06, 0.1]]) {
+    const t = new T.Mesh(fluffGeo, tuftMat); t.scale.setScalar(r); t.position.set(x, y, z); body.add(t); hairList.push(t);
+  }
   const leftArm = new T.Mesh(new T.CapsuleGeometry(0.1, 0.35, 4, 8), mat); leftArm.position.set(-0.5, 1.05, 0); leftArm.rotation.z = -0.4; body.add(leftArm);
   const rig = addArmRig(body, new V3(0.46, 1.3, 0), mat, mat, 0.45);
   root.traverse(o => { if (o.isMesh) o.castShadow = true; });
-  return { root, body, arm: rig.pivot, holder: rig.holder, mats, headY: 2.35 };
+  return { root, body, arm: rig.pivot, holder: rig.holder, mats, headY: 2.35, headTop: 2.08, hair: hairList, hairColor: '#' + tuftMat.color.getHexString() };
 }
 
 function makeUmbrella(colorTex) {
@@ -560,6 +590,7 @@ let ringIdx = 0;
 function shockwave(pos) { const r = rings[ringIdx++ % rings.length]; r.m.position.copy(pos); r.m.position.y += 0.15; r.life = 0.5; r.m.visible = true; }
 
 function updateEffects(dt) {
+  updateHairBits(dt);
   for (const p of particles) {
     if (p.life <= 0) continue;
     p.life -= dt; p.v.y -= 18 * dt; p.m.position.addScaledVector(p.v, dt);
@@ -630,6 +661,9 @@ const sfx = {
   thud: () => { tone(140, 40, 0.35, 'sine', 0.4); tone(600, 200, 0.12, 'triangle', 0.1); },
   hurt: () => tone(420, 260, 0.15, 'triangle', 0.12),
   pop: () => { tone(500, 1500, 0.12, 'sine', 0.25); tone(1500, 2400, 0.08, 'sine', 0.1, 0.08); },
+  slurp: () => { tone(260, 620, 0.18, 'sine', 0.16); tone(640, 300, 0.16, 'sine', 0.1, 0.17); },
+  squelch: () => { tone(190, 60, 0.22, 'sawtooth', 0.07); tone(900, 320, 0.12, 'sine', 0.12); },
+  rip: () => { tone(1400, 200, 0.28, 'sawtooth', 0.09); tone(220, 1600, 0.14, 'square', 0.04, 0.06); tone(500, 1500, 0.12, 'sine', 0.15, 0.3); },
   candy: () => { tone(1046, 1046, 0.07, 'triangle', 0.08); tone(1568, 1568, 0.1, 'triangle', 0.08, 0.06); },
   splash: () => { tone(300, 80, 0.4, 'sawtooth', 0.05); tone(200, 60, 0.4, 'sine', 0.2); },
   pickup: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, f, 0.14, 'triangle', 0.12, i * 0.08)),
@@ -660,7 +694,8 @@ function createPlayer() {
   const rig = makeGirl({ dress: '#ff9cc6', skin: '#ffd9c4', hair: '#f7d27a', accent: '#ff5fa2', bonnet: '#ffe0ee' });
   const crook = makeCaneMesh(2.3, 0.32, 0.065); rig.holder.add(crook);
   const hammer = makeHammerMesh(); hammer.visible = false; rig.holder.add(hammer);
-  const p = makeEntity({ name: PLAYER_NAME, maxHp: PLAYER_HP, isPlayer: true, rig, weapons: { crook, hammer }, hasHammer: false });
+  const sticky = makeStickyMesh(0.85); sticky.visible = false; rig.holder.add(sticky);
+  const p = makeEntity({ name: PLAYER_NAME, maxHp: PLAYER_HP, isPlayer: true, rig, weapons: { crook, hammer, sticky }, hasHammer: false, sticky: 0 });
   p.pos.set(SPAWN.x, 58, SPAWN.z);
   return p;
 }
@@ -697,7 +732,16 @@ function startSwing(e) {
   const w = weaponDef(e);
   if (e.swingT >= 0 || e.cd > 0 || e.dropping || !e.alive) return;
   e.swingT = 0; e.hitDone = false; e.cd = e.isPlayer ? w.cd : e.botCd;
-  if (e.isPlayer) sfx.swing();
+  if (e.isPlayer && e.weapon === 'sticky') {
+    sfx.slurp();
+    setTimeout(() => { if (e.alive) floatText('Slurp!', e.pos.clone().add(new V3(0, 2.5, 0)), 'pink'); }, 200);
+  } else if (e.isPlayer) sfx.swing();
+}
+// Lick pose: bring the lollipop up to the face, wiggle, then push it forward onto a rival's head.
+function stickyPose(t, w) {
+  if (t < w.wind) { const k = ease(t / w.wind); return { x: lerp(-0.5, -1.25, k), z: lerp(0, 0.75, k) + (k > 0.6 ? Math.sin(t * 70) * 0.08 : 0) }; }
+  if (t < w.strike) { const k = (t - w.wind) / (w.strike - w.wind); return { x: lerp(-1.25, -1.75, k), z: lerp(0.75, 0, k) }; }
+  const k = ease((t - w.strike) / (1 - w.strike)); return { x: lerp(-1.75, -0.5, k), z: 0 };
 }
 
 function armAngle(t, w) {
@@ -722,6 +766,7 @@ function doHit(e) {
     hits.push({ o, dist });
   }
   hits.sort((a, b) => a.dist - b.dist);
+  if (e.isPlayer && e.weapon === 'sticky') { stickyHit(e, hits); return; }
   const list = w.multi ? hits : hits.slice(0, 1);
   const impact = e.pos.clone().addScaledVector(fwd, e.weapon === 'hammer' && e.isPlayer ? 3.0 : 1.8);
   impact.y = floorAt(impact.x, impact.z) + 0.3;
@@ -739,6 +784,67 @@ function doHit(e) {
   }
 }
 
+function stickyHit(e, hits) {
+  const head = e.pos.clone().add(new V3(0, 2.4, 0));
+  const target = hits.length ? hits[0].o : null;
+  if (!target) { floatText('Missed! Get closer', head, 'me'); return; }
+  if (target.stuck) { floatText('Already sticky!', head, 'me'); return; }
+  e.sticky--;
+  const m = makeStickyMesh(0.55);
+  m.rotation.set(Math.PI, 0, rnd(-0.35, 0.35));       // upside down: the sticky ball sits in their hair
+  m.position.set(rnd(-0.06, 0.06), target.rig.headTop + 0.05 + 1.35 * 0.55, -0.04);
+  target.rig.body.add(m);
+  target.stuck = { t: STICKY_STUCK_TIME, from: e, mesh: m };
+  const th = target.pos.clone(); th.y += target.rig.headTop + 0.3;
+  floatText('STUCK!', th, 'pink'); sfx.squelch();
+  sprinkleBurst(th, 10, 3);
+  feed(`You stuck a lollipop in ${target.name}'s hair!`);
+  if (e.sticky <= 0) e.switchTo = player.hasHammer ? 'hammer' : 'crook';
+  updateWeaponUi();
+}
+// Tufts of hair fly off with a puff. Silly, not gory.
+const hairBits = [];
+const hairBitGeo = new T.SphereGeometry(0.1, 10, 8);
+function hairFly(o) {
+  const mat = o.rig.hair[0].material;
+  const base = o.pos.clone(); base.y += o.rig.headTop;
+  const back = forwardOf(o.yaw).multiplyScalar(-1);
+  for (let i = 0; i < 6; i++) {
+    const m = new T.Mesh(hairBitGeo, mat); m.position.copy(base).add(new V3(rnd(-0.15, 0.15), rnd(0, 0.15), rnd(-0.15, 0.15)));
+    m.scale.set(rnd(0.9, 1.6), rnd(0.7, 1.2), rnd(0.9, 1.6)); m.castShadow = true; scene.add(m);
+    hairBits.push({ m, v: back.clone().multiplyScalar(rnd(1, 3)).add(new V3(rnd(-1.5, 1.5), rnd(5, 8), rnd(-1.5, 1.5))), spin: rnd(-8, 8), life: rnd(1.4, 2), s: m.scale.clone() });
+  }
+  puffCloud(base, o.rig.hairColor, 6, 0.55);
+}
+function updateHairBits(dt) {
+  for (let i = hairBits.length - 1; i >= 0; i--) {
+    const h = hairBits[i]; h.life -= dt;
+    h.v.y -= 14 * dt; h.m.position.addScaledVector(h.v, dt);
+    const f = floorAt(h.m.position.x, h.m.position.z) + 0.08;
+    if (h.m.position.y < f) { h.m.position.y = f; h.v.multiplyScalar(0.25); }
+    h.m.rotation.x += h.spin * dt; h.m.rotation.z += h.spin * 0.7 * dt;
+    if (h.life < 0.4) h.m.scale.copy(h.s).multiplyScalar(Math.max(0.01, h.life / 0.4));
+    if (h.life <= 0) { scene.remove(h.m); hairBits.splice(i, 1); }
+  }
+}
+function pullOffSticky(o) {
+  const st = o.stuck; o.stuck = null;
+  o.rig.body.remove(st.mesh);
+  if (!o.alive) return;
+  const head = o.pos.clone(); head.y += o.rig.headTop + 0.4;
+  if (!o.bald) {
+    o.bald = true;
+    for (const h of o.rig.hair) h.visible = false;
+    hairFly(o); sfx.rip();
+    floatText('YANK!', head.clone().add(new V3(0, 0.5, 0)), 'pink');
+    if (st.from && st.from.isPlayer) feed(`Yank! ${o.name} pulled it off and their hair came too!`);
+    damage(o, STICKY_RIP_DMG, st.from);
+  } else {
+    floatText('Boing!', head.clone().add(new V3(0, 0.5, 0)), 'pink'); sfx.bonk();
+    damage(o, STICKY_BALD_DMG, st.from);
+  }
+}
+
 function damage(o, amount, from) {
   if (!o.alive) return;
   o.hp = Math.max(0, o.hp - amount);
@@ -752,6 +858,7 @@ function damage(o, amount, from) {
 
 function popEntity(o, from) {
   o.alive = false;
+  if (o.stuck) { o.rig.body.remove(o.stuck.mesh); o.stuck = null; }
   const center = o.pos.clone(); center.y += 1.2;
   sprinkleBurst(center, 70, 9); puffCloud(center, o.isPlayer ? '#ffd0e6' : '#fff0f7', 10, 1.0); sfx.pop();
   o.rig.root.visible = false;
@@ -865,46 +972,75 @@ function addCoins(n, at) {
   if (at) floatText('+' + n, at, 'gold');
 }
 
-// ---------------------------------------------------------------- the Giant Hammer Lollipop pickup
-const pedestal = new T.Group();
-{
-  const h = cakeHeight(HAMMER_SPOT.x, HAMMER_SPOT.z);
+// ---------------------------------------------------------------- weapon stands (Giant Hammer Lollipop, Pink Sticky Lollipop)
+function makeStand(spot, item, glowColor, lightColor) {
+  const g = new T.Group();
   const base = new T.Mesh(new T.CylinderGeometry(1.3, 1.5, 1.0, 32), new T.MeshStandardMaterial({ map: layerTex, roughness: 0.7 }));
-  base.position.y = 0.4; base.castShadow = true; base.receiveShadow = true; pedestal.add(base);
+  base.position.y = 0.4; base.castShadow = true; base.receiveShadow = true; g.add(base);
   const icing = new T.Mesh(new T.CylinderGeometry(1.35, 1.35, 0.15, 32), new T.MeshPhysicalMaterial({ color: '#ffd6ea', roughness: 0.4, clearcoat: 0.6 }));
-  icing.position.y = 0.95; pedestal.add(icing);
-  const glow = new T.Mesh(new T.CylinderGeometry(1.1, 1.3, 12, 32, 1, true), new T.MeshBasicMaterial({ color: '#ffe9a8', transparent: true, opacity: 0.18, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending }));
-  glow.position.y = 6.5; pedestal.add(glow);
-  const ham = makeHammerMesh(); ham.position.y = 1.4; ham.name = 'hammer'; pedestal.add(ham);
-  const light = new T.PointLight('#ffd27a', 25, 14, 2); light.position.y = 3.5; pedestal.add(light);
-  pedestal.position.set(HAMMER_SPOT.x, h - 0.1, HAMMER_SPOT.z);
-  scene.add(pedestal);
-  obstacles.push({ x: HAMMER_SPOT.x, z: HAMMER_SPOT.z, r: 0.2 });
+  icing.position.y = 0.95; g.add(icing);
+  const glow = new T.Mesh(new T.CylinderGeometry(1.1, 1.3, 12, 32, 1, true), new T.MeshBasicMaterial({ color: glowColor, transparent: true, opacity: 0.18, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending }));
+  glow.position.y = 6.5; g.add(glow);
+  item.position.y = 1.4; g.add(item);
+  const light = new T.PointLight(lightColor, 25, 14, 2); light.position.y = 3.5; g.add(light);
+  g.position.set(spot.x, cakeHeight(spot.x, spot.z) - 0.1, spot.z);
+  scene.add(g);
+  obstacles.push({ x: spot.x, z: spot.z, r: 0.2 });
+  return { g, spot, item, sparkleT: 0, respawn: 0 };
 }
-let sparkleT = 0;
+const hammerStand = makeStand(HAMMER_SPOT, makeHammerMesh(), '#ffe9a8', '#ffd27a');
+const stickyStand = makeStand(STICKY_SPOT, makeStickyMesh(1.3), '#ffb3da', '#ff7ec0');
+const pedestal = hammerStand.g;
 function updatePedestal(dt) {
-  const ham = pedestal.getObjectByName('hammer');
-  ham.rotation.y += dt * 1.4; ham.position.y = 1.4 + Math.sin(clock.elapsedTime * 2) * 0.2;
-  if (!pedestal.visible) return;
-  sparkleT -= dt;
-  if (sparkleT <= 0 && state !== 'title') { sparkleT = 0.5; sprinkleBurst(pedestal.position.clone().add(new V3(0, 2.5, 0)), 3, 2); }
-  if (player && player.alive && !player.hasHammer && !player.dropping && Math.hypot(player.pos.x - HAMMER_SPOT.x, player.pos.z - HAMMER_SPOT.z) < 2.4) {
-    player.hasHammer = true; pedestal.visible = false; setWeapon('hammer'); sfx.pickup();
-    sprinkleBurst(pedestal.position.clone().add(new V3(0, 2, 0)), 50, 7);
-    showMsg('You found the Giant Hammer Lollipop!', touch.on ? 'Tap SWING to smash. Tap the swap button to change weapons.' : 'Click to SMASH. Press 1 or 2 to swap weapons.', 3.5);
-    $('slot2').classList.remove('locked'); $('btnSwap').classList.remove('locked');
+  for (const st of [hammerStand, stickyStand]) {
+    st.item.rotation.y += dt * 1.4; st.item.position.y = 1.4 + Math.sin(clock.elapsedTime * 2) * 0.2;
+    if (!st.g.visible) {
+      if (st.respawn > 0 && state === 'play') { st.respawn -= dt; if (st.respawn <= 0) { st.g.visible = true; sprinkleBurst(st.g.position.clone().add(new V3(0, 2, 0)), 30, 5); } }
+      continue;
+    }
+    st.sparkleT -= dt;
+    if (st.sparkleT <= 0 && state !== 'title') { st.sparkleT = 0.5; sprinkleBurst(st.g.position.clone().add(new V3(0, 2.5, 0)), 3, 2); }
+  }
+  if (!player || !player.alive || player.dropping || state !== 'play') return;
+  const near = st => st.g.visible && Math.hypot(player.pos.x - st.spot.x, player.pos.z - st.spot.z) < 2.4;
+  if (!player.hasHammer && near(hammerStand)) {
+    player.hasHammer = true; hammerStand.g.visible = false; player.switchTo = null; setWeapon('hammer'); sfx.pickup();
+    sprinkleBurst(hammerStand.g.position.clone().add(new V3(0, 2, 0)), 50, 7);
+    showMsg('You found the Giant Hammer Lollipop!', touch.on ? 'Tap SWING to smash. Tap the swap button to change weapons.' : 'Click to SMASH. Press 1, 2 or 3 to swap weapons.', 3.5);
+    updateWeaponUi();
+  }
+  if (player.sticky < STICKY_PER_PICKUP && near(stickyStand)) {
+    player.sticky = STICKY_PER_PICKUP; stickyStand.g.visible = false; stickyStand.respawn = STICKY_RESPAWN;
+    player.switchTo = null; setWeapon('sticky'); sfx.pickup();
+    sprinkleBurst(stickyStand.g.position.clone().add(new V3(0, 2, 0)), 50, 7);
+    showMsg(`You found ${STICKY_PER_PICKUP} Pink Sticky Lollipops!`, 'Lick one and stick it in a rival\'s hair. When they pull it off... YANK!', 4);
+    updateWeaponUi();
   }
 }
+const WEAPON_ORDER = ['crook', 'hammer', 'sticky'];
+const SHORT_NAME = { crook: 'Crook', hammer: 'Hammer', sticky: 'Sticky' };
+function hasWeapon(w) { return w === 'crook' || (w === 'hammer' && player.hasHammer) || (w === 'sticky' && player.sticky > 0); }
 function setWeapon(w) {
-  if (!player || (w === 'hammer' && !player.hasHammer)) return;
-  if (player.swingT >= 0) return;
+  if (!player || !hasWeapon(w) || player.swingT >= 0) return;
   player.weapon = w;
-  player.weapons.crook.visible = w === 'crook';
-  player.weapons.hammer.visible = w === 'hammer';
-  $('slot1').classList.toggle('active', w === 'crook');
-  $('slot2').classList.toggle('active', w === 'hammer');
-  $('btnSwap').classList.toggle('locked', !player.hasHammer);
-  $('btnSwapLabel').textContent = w === 'crook' ? 'Crook' : 'Hammer';
+  for (const k of WEAPON_ORDER) player.weapons[k].visible = k === w;
+  updateWeaponUi();
+}
+function cycleWeapon() {
+  if (!player) return;
+  const i = WEAPON_ORDER.indexOf(player.weapon);
+  for (let k = 1; k < WEAPON_ORDER.length; k++) { const w = WEAPON_ORDER[(i + k) % WEAPON_ORDER.length]; if (hasWeapon(w)) { setWeapon(w); return; } }
+}
+function updateWeaponUi() {
+  if (!player) return;
+  $('slot1').classList.toggle('active', player.weapon === 'crook');
+  $('slot2').classList.toggle('active', player.weapon === 'hammer');
+  $('slot3').classList.toggle('active', player.weapon === 'sticky');
+  $('slot2').classList.toggle('locked', !player.hasHammer);
+  $('slot3').classList.toggle('locked', player.sticky <= 0);
+  $('stickyCount').textContent = player.sticky > 0 ? `x${player.sticky}` : '';
+  $('btnSwap').classList.toggle('locked', WEAPON_ORDER.filter(hasWeapon).length < 2);
+  $('btnSwapLabel').textContent = SHORT_NAME[player.weapon] + (player.weapon === 'sticky' ? ` x${player.sticky}` : '');
 }
 
 // ---------------------------------------------------------------- the Sugar Storm (shrinking zone)
@@ -953,7 +1089,8 @@ window.addEventListener('keydown', e => {
   if (state === 'play') {
     if (e.code === 'Digit1') setWeapon('crook');
     if (e.code === 'Digit2') setWeapon('hammer');
-    if (e.code === 'KeyQ') setWeapon(player.weapon === 'crook' ? 'hammer' : 'crook');
+    if (e.code === 'Digit3') setWeapon('sticky');
+    if (e.code === 'KeyQ') cycleWeapon();
     if (e.code === 'KeyP') pause();
     if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
   }
@@ -976,7 +1113,7 @@ window.addEventListener('mousemove', e => {
     camPitch = clamp(camPitch + e.movementY * 0.0022, -0.35, 1.15);
   }
 });
-window.addEventListener('wheel', e => { if (state === 'play' && player) setWeapon(player.weapon === 'crook' ? 'hammer' : 'crook'); }, { passive: true });
+window.addEventListener('wheel', e => { if (state === 'play' && player) cycleWeapon(); }, { passive: true });
 function requestLock() {
   if (touch.on) return;
   try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) { /* not supported: right-drag to look */ }
@@ -1044,7 +1181,7 @@ function holdButton(id, onDown, onUp) {
 }
 holdButton('btnSwing', () => { touch.attack = true; }, () => { touch.attack = false; });
 holdButton('btnJump', () => { touch.jump = true; }, () => { touch.jump = false; });
-holdButton('btnSwap', () => { if (state === 'play' && player) setWeapon(player.weapon === 'crook' ? 'hammer' : 'crook'); });
+holdButton('btnSwap', () => { if (state === 'play' && player) cycleWeapon(); });
 holdButton('btnPause', () => pause());
 
 function pause() { if (state !== 'play') return; state = 'paused'; $('pauseScreen').classList.add('on'); if (document.pointerLockElement) document.exitPointerLock(); }
@@ -1065,8 +1202,10 @@ function startMatch() {
   matchTime = 0; kills = 0; coinsThisMatch = 0;
   player = createPlayer();
   entities = [player, ...RIVALS.map(createBot)];
-  pedestal.visible = true;
-  $('slot2').classList.add('locked'); setWeapon('crook');
+  hammerStand.g.visible = true; stickyStand.g.visible = true; stickyStand.respawn = 0;
+  for (const h of hairBits) scene.remove(h.m);
+  hairBits.length = 0;
+  setWeapon('crook');
   // scatter candy around the island
   for (let i = 0; i < 70; i++) {
     const th = rnd(0, Math.PI * 2), r = Math.sqrt(rnd(0.01, 1)) * (islandRadius(th) - 4);
@@ -1135,6 +1274,7 @@ function updateHud(dt) {
   mm.fillStyle = 'rgba(255,170,215,0.9)';
   for (const t of trees) { mm.beginPath(); mm.arc(t.position.x * s, t.position.z * s, 3, 0, 7); mm.fill(); }
   if (zone.r < 99) { mm.beginPath(); mm.arc(0, 0, zone.r * s, 0, 7); mm.strokeStyle = '#a24ad8'; mm.lineWidth = 4; mm.stroke(); }
+  if (stickyStand.g.visible) { mm.fillStyle = '#ff5fae'; mm.beginPath(); mm.arc(STICKY_SPOT.x * s, STICKY_SPOT.z * s, 7, 0, 7); mm.fill(); mm.strokeStyle = '#fff'; mm.lineWidth = 2; mm.stroke(); }
   if (pedestal.visible) { mm.fillStyle = '#ffcf3f'; mm.beginPath(); mm.arc(HAMMER_SPOT.x * s, HAMMER_SPOT.z * s, 7, 0, 7); mm.fill(); mm.strokeStyle = '#fff'; mm.lineWidth = 2; mm.stroke(); }
   mm.translate(player.pos.x * s, player.pos.z * s); mm.rotate(-camYaw);
   mm.beginPath(); mm.moveTo(0, 12); mm.lineTo(7, -7); mm.lineTo(0, -3); mm.lineTo(-7, -7); mm.closePath();
@@ -1149,11 +1289,13 @@ function animateRig(e, dt, moving) {
   if (e.swingT >= 0) {
     e.swingT += dt / w.dur;
     if (!e.hitDone && e.swingT >= w.strike) { e.hitDone = true; doHit(e); }
-    if (e.swingT >= 1) e.swingT = -1;
+    if (e.swingT >= 1) { e.swingT = -1; if (e.switchTo) { const sw = e.switchTo; e.switchTo = null; setWeapon(sw); } }
   }
   const t = e.swingT;
-  e.rig.arm.rotation.x = t >= 0 ? armAngle(t, w) : -0.5 + Math.sin(clock.elapsedTime * 2 + e.maxHp) * 0.05;
+  if (t >= 0 && e.isPlayer && e.weapon === 'sticky') { const a = stickyPose(t, w); e.rig.arm.rotation.x = a.x; e.rig.arm.rotation.z = a.z; }
+  else { e.rig.arm.rotation.x = t >= 0 ? armAngle(t, w) : -0.5 + Math.sin(clock.elapsedTime * 2 + e.maxHp) * 0.05; e.rig.arm.rotation.z = 0; }
   e.rig.body.rotation.x = t >= 0 && t > w.wind ? 0.12 : 0;
+  e.rig.body.rotation.z = e.stuck ? Math.sin(clock.elapsedTime * 22) * 0.14 : 0;
   // bounce while walking, squash when hit
   e.squash = Math.max(0, e.squash - dt * 4);
   const walk = moving && e.onGround ? Math.abs(Math.sin(clock.elapsedTime * 11)) * 0.08 : 0;
@@ -1242,13 +1384,18 @@ function updateBot(b, dt) {
   const d = dir.length();
   const move = new V3();
   if (d > stop) move.copy(dir).divideScalar(d).multiplyScalar(b.dropping ? 9 : (b.target ? b.speed + 0.5 : b.speed));
+  if (b.stuck) {
+    move.multiplyScalar(0.45);
+    b.stuck.t -= dt;
+    if (b.stuck.t <= 0) pullOffSticky(b);
+  }
   // keep away from the cliff edge
   const ahead = b.pos.clone().addScaledVector(move, 0.6);
   if (!b.dropping && !insideIsland(ahead.x, ahead.z, 2.5)) move.set(-b.pos.x, 0, -b.pos.z).normalize().multiplyScalar(b.speed);
   const moving = move.lengthSq() > 0.01;
   if (b.target && !b.dropping && d < 6) b.yaw = angLerp(b.yaw, Math.atan2(dir.x, dir.z), Math.min(1, dt * 8));
   else if (moving) b.yaw = angLerp(b.yaw, Math.atan2(move.x, move.z), Math.min(1, dt * 8));
-  if (b.target && !b.dropping && d < WEAPONS.bot.range + b.target.radius - 0.2 && b.cd <= 0) {
+  if (b.target && !b.dropping && !b.stuck && d < WEAPONS.bot.range + b.target.radius - 0.2 && b.cd <= 0) {
     const facing = forwardOf(b.yaw).dot(dir.clone().normalize());
     if (facing > 0.6) startSwing(b);
   }
@@ -1316,5 +1463,5 @@ sun.position.copy(SUN_OFFSET);
 requestAnimationFrame(frame);
 
 // Small hook for automated testing.
-window.__candyWar = { get player() { return player; }, get entities() { return entities; }, get state() { return state; }, damage, setWeapon };
+window.__candyWar = { get camYaw() { return camYaw; }, get player() { return player; }, get entities() { return entities; }, get state() { return state; }, damage, setWeapon };
 })();

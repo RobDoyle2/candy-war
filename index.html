@@ -52,6 +52,8 @@
   .slot b { display: block; font-size: 12px; opacity: .7; }
   .slot.active { border-color: var(--gold); box-shadow: 0 0 12px rgba(255,210,87,.55); }
   .slot.locked { opacity: .4; }
+  .slot.sticky.active { border-color: #ff7ec0; box-shadow: 0 0 12px rgba(255,126,192,.7); }
+  #stickyCount { font-weight: 800; color: #ffc4e4; }
 
   #feed { position: absolute; right: 16px; top: 240px; width: 260px; display: flex; flex-direction: column; gap: 6px; }
   .feedItem { font-size: 13px; padding: 5px 10px; animation: fadeIn .2s; }
@@ -76,6 +78,7 @@
     text-shadow: 0 2px 0 #b8327a, 0 0 8px rgba(255,80,160,.8); transform: translate(-50%, -50%); white-space: nowrap; }
   .dmg.big { font-size: 30px; color: #ffe27a; text-shadow: 0 2px 0 #a8551a, 0 0 10px rgba(255,190,60,.9); }
   .dmg.me { color: #ffd0e6; font-size: 18px; text-shadow: 0 2px 0 #5a2350; }
+  .dmg.pink { color: #ffd6ec; font-size: 24px; text-shadow: 0 2px 0 #c2307c, 0 0 10px rgba(255,90,170,.9); }
   .dmg.gold { color: #ffe27a; font-size: 18px; text-shadow: 0 2px 0 #8a5a10; }
 
   /* ---------- Overlays ---------- */
@@ -167,8 +170,8 @@
   }
   @media (max-width: 640px) {
     .slot { width: 92px; font-size: 11px; padding: 6px; }
-    #slots { left: auto; right: 12px; transform: none; bottom: 12px; gap: 6px; }
-    #hpBox { width: calc(100vw - 236px); min-width: 150px; left: 12px; bottom: 12px; }
+    #slots { left: 12px; right: 12px; transform: none; bottom: 104px; gap: 6px; justify-content: flex-start; }
+    #hpBox { width: calc(100vw - 24px); left: 12px; bottom: 12px; }
     #hpNum { font-size: 18px; }
     #mapBox, #feed { display: none; }
     .card { padding: 20px 16px; }
@@ -192,6 +195,7 @@
   <div id="slots">
     <div class="slot panel active" id="slot1"><b>1</b>Candy Cane Crook</div>
     <div class="slot panel locked" id="slot2"><b>2</b>Giant Hammer Lollipop</div>
+    <div class="slot panel locked sticky" id="slot3"><b>3</b>Pink Sticky Lollipop <span id="stickyCount"></span></div>
   </div>
   <div id="msg"></div>
 </div>
@@ -214,7 +218,7 @@
       <div class="badge">P</div>
       <div>
         <b>Pip the Candy Shepherdess</b> &middot; <span class="hp">4,320 health</span><br class="heroText">
-        <span class="heroText" style="opacity:.8;font-size:14px">Starting character. Her shepherd's crook is a candy cane. Find the Giant Hammer Lollipop on the island!</span>
+        <span class="heroText" style="opacity:.8;font-size:14px">Starting character. Her shepherd's crook is a candy cane. Find the Giant Hammer Lollipop and the Pink Sticky Lollipops on the island!</span>
       </div>
     </div>
     <div class="controls">
@@ -222,7 +226,7 @@
       <span><kbd>Mouse</kbd></span><span>Look around (or hold the right button and drag)</span>
       <span><kbd>Click</kbd></span><span>Swing your weapon</span>
       <span><kbd>Space</kbd></span><span>Jump</span>
-      <span><kbd>1</kbd> <kbd>2</kbd></span><span>Crook / Hammer Lollipop (or mouse wheel)</span>
+      <span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></span><span>Crook / Hammer / Sticky Lollipop (or mouse wheel)</span>
       <span><kbd>Esc</kbd></span><span>Pause &nbsp; <kbd>M</kbd> sound on/off</span>
     </div>
     <div class="touchHelp">
